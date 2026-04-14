@@ -32,3 +32,10 @@ Voce pode pular a config do SABnzbd, caso nao possua acesso a uma conta usenet p
 <www.opensubtitles.com>
 <www.legendas.net/>
 nzbgeek.info
+
+
+### Expondo o server
+https://codango.com/the-invisible-tunnel-host-from-your-laptop-via-oracle-cloud-and-tailscale/#branding
+https://www.youtube.com/watch?v=8iRgvhRpyK4&t=395s
+https://controlpanel.tech -- control panel for domain name
+https://tailscale.com/blog/last-reverse-proxy-you-need
