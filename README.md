@@ -39,3 +39,7 @@ https://codango.com/the-invisible-tunnel-host-from-your-laptop-via-oracle-cloud-
 https://www.youtube.com/watch?v=8iRgvhRpyK4&t=395s
 https://controlpanel.tech -- control panel for domain name
 https://tailscale.com/blog/last-reverse-proxy-you-need
+
+### Troubleshoos
+Geralmente preciso reiniciar o servidor manualmente. O que acaba prejudicando a instancia docker do tailscale e ele n consegue mais conectar no ip anterior por que por algum motivo o sistema o deleta. A solucao por enquanto eh deletar a pasta do tailscale em /AppData e reinstalar.
+Entao reconecta via pagina do tailscale, porem isso cria outra conexao com a maquina local (zimaos, zimaos1). Entao tenho que mudar no Caddyfile onde antes era o nome da maquina antiga (ex zima para zima-1) no server oracle para ele redirecionar para a nova maquina. 
