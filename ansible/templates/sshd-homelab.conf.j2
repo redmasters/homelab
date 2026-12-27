@@ -1,0 +1,6 @@
+# Gerenciado pelo Ansible (homelab)
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication {{ 'no' if (homelab_effective_ssh_keys | length > 0) else 'yes' }}
+KbdInteractiveAuthentication no
+X11Forwarding no

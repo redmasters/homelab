@@ -1,0 +1,15 @@
+[Unit]
+Description=Socket do homelab: {{ item }} (porta {{ homelab_service_ports[item] }})
+After=network.target tailscaled.service
+
+[Socket]
+ListenStream={{ homelab_tailscale_ip }}:{{ homelab_service_ports[item] }}
+Service=homelab-proxy-{{ item }}.service
+# Permite escutar no IP Tailscale mesmo antes da interface existir no boot.
+FreeBind=true
+NoDelay=true
+KeepAlive=true
+Backlog=4096
+
+[Install]
+WantedBy=sockets.target

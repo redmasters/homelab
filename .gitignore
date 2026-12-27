@@ -1,0 +1,5 @@
+# Inventário local e segredos
+ansible/inventory.yml
+ansible/*.retry
+.env
+*.retry

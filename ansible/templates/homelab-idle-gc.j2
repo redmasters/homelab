@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Para containers sob demanda quando o proxy systemd correspondente esta inativo.
+# Gerado pelo Ansible; altere ansible/templates/homelab-idle-gc.j2.
+set -euo pipefail
+
+lock="/run/homelab-on-demand.lock"
+exec 9>"$lock"
+if ! flock -n 9; then
+  exit 0
+fi
+
+log() {
+  echo "homelab-idle-gc: $*"
+}
+
+{% for name in homelab_effective_idle_services %}
+# --- {{ name }} ---
+state="$(systemctl show -p ActiveState --value "homelab-proxy-{{ name }}.service" 2>/dev/null || true)"
+case "$state" in
+  active|activating|reloading|deactivating)
+    ;;
+  *)
+    if [ -n "$(docker ps -q --filter 'name=^/{{ name }}$')" ]; then
+      log "parando container ocioso: {{ name }}"
+      docker stop -t 20 "{{ name }}" >/dev/null || true
+    fi
+    ;;
+esac
+{% else %}
+# Nenhum servico sob demanda configurado.
+{% endfor %}

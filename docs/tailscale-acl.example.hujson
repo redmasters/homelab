@@ -1,0 +1,42 @@
+{
+  // Exemplo de policy no console do Tailscale (Access Controls).
+  // Troque you@example.com pelo seu login e ajuste os nomes das tags.
+  // Usa "grants" (formato recomendado para novas policies; ACLs classicas
+  // continuam suportadas) e uma regra "ssh" para o Tailscale SSH.
+  "tagOwners": {
+    "tag:homelab": ["you@example.com"],
+    "tag:oracle": ["you@example.com"]
+  },
+  "grants": [
+    {
+      "src": ["tag:oracle"],
+      "dst": ["tag:homelab"],
+      "ip": ["tcp:8096", "tcp:5055", "tcp:4533", "tcp:30000", "tcp:22"]
+    },
+    {
+      "src": ["autogroup:member"],
+      "dst": ["tag:homelab"],
+      "ip": [
+        "tcp:8096",
+        "tcp:5055",
+        "tcp:4533",
+        "tcp:30000",
+        "tcp:9696",
+        "tcp:8989",
+        "tcp:7878",
+        "tcp:8686",
+        "tcp:6767",
+        "tcp:8081",
+        "tcp:22"
+      ]
+    }
+  ],
+  "ssh": [
+    {
+      "action": "accept",
+      "src": ["autogroup:member"],
+      "dst": ["tag:homelab"],
+      "users": ["autogroup:nonroot", "root"]
+    }
+  ]
+}

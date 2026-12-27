@@ -1,0 +1,17 @@
+[Unit]
+Description=Proxy sob demanda do homelab: {{ item }}{{ ' (para quando ocioso)' if item in homelab_effective_idle_services else '' }}
+Requires=homelab-proxy-{{ item }}.socket
+After=homelab-proxy-{{ item }}.socket docker.service
+Wants=docker.service
+
+[Service]
+Type=notify
+# Garante o container ativo antes de encaminhar a conexao enfileirada no socket.
+ExecStartPre=/usr/local/sbin/homelab-wake {{ item }} {{ homelab_service_ports[item] }} {{ homelab_wake_timeout_overrides.get(item, homelab_wake_timeout_secs) }}
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd "--exit-idle-time={{ homelab_idle_timeout }}" 127.0.0.1:{{ homelab_service_ports[item] }}
+{% if item in homelab_effective_idle_services %}
+# Executado tambem quando o proxy encerra por inatividade.
+ExecStopPost=-/usr/bin/flock /run/homelab-on-demand.lock /usr/bin/docker stop -t 20 {{ item }}
+{% endif %}
+TimeoutStartSec={{ (homelab_wake_timeout_overrides.get(item, homelab_wake_timeout_secs) | int) + 30 }}
+TimeoutStopSec=120

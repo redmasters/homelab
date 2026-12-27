@@ -1,0 +1,80 @@
+# Caddyfile da Oracle para o homelab em Tailscale (redmaster.tech).
+# Requer Caddy compilado com o modulo DNS da Cloudflare (acme_dns cloudflare).
+#
+# O hostname "homelab" e o MagicDNS do notebook. Se o Caddy nao conseguir
+# resolve-lo, troque "homelab" pelo IP Tailscale 100.x.y.z (veja TS_IP em
+# /srv/homelab/.env ou rode `tailscale ip -4` no notebook).
+#
+# As portas 8096, 5055, 4533 e 30000 tem sockets systemd no notebook: o
+# primeiro acesso apos ociosidade acorda o container e pode levar alguns
+# segundos.
+
+# Global para usar o Desafio DNS-01 com Cloudflare
+{
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	email erasmo.cjunior@gmail.com
+}
+
+# Dominio principal (GitHub Pages) - inalterado
+redmaster.tech {
+	reverse_proxy redmasters.github.io
+}
+
+# Dashboard estatico + Jellyfin por subcaminho.
+# O Jellyfin agora roda em 127.0.0.1:8096, exposto pelo socket em TS_IP:8096
+# (o antigo zimaos:8097 nao existe no novo notebook). Se o subcaminho
+# /jellyfin nao carregar os assets, use um subdominio proprio apontando para
+# homelab:8096 (ex.: jellyfin.redmaster.tech) e ajuste o link do dashboard.
+homelab.redmaster.tech {
+	# Arquivos estaticos para raiz (dashboard)
+	file_server
+	root * /var/www/html
+
+	# Remove o prefixo /jellyfin antes de enviar a requisicao ao backend
+	handle_path /jellyfin* {
+		reverse_proxy homelab:8096
+	}
+
+	handle_errors {
+		respond "{http.error.status_code} - Algo deu errado"
+	}
+}
+
+# Seerr (o hostname jellyseer.redmaster.tech foi mantido para nao quebrar
+# links; se criar seerr.redmaster.tech no DNS, troque o nome do bloco).
+jellyseer.redmaster.tech {
+	reverse_proxy homelab:5055
+}
+
+navidrome.redmaster.tech {
+	reverse_proxy homelab:4533
+}
+
+# Foundry exige WebSocket (o Caddy faz proxy automaticamente).
+# Para HTTPS, exporte tambem no playbook/ambiente do notebook:
+#   FOUNDRY_HOSTNAME=foundry.redmaster.tech
+#   FOUNDRY_PROXY_SSL=true
+# O acesso somente pela tailnet (http://homelab:30000) e mais seguro.
+foundry.redmaster.tech {
+	reverse_proxy homelab:30000
+}
+
+# --- Servicos que ainda apontavam para o ZimaOS antigo --------------------
+# Estes servicos nao existem no compose deste repositorio. Mantenha os
+# blocos abaixo enquanto eles rodarem no ZimaOS antigo. Ao migrar cada um
+# para o novo notebook, troque "zimaos" por "homelab" e ajuste a porta.
+zimaos.redmaster.tech {
+	reverse_proxy zimaos
+}
+
+financesk.redmaster.tech {
+	reverse_proxy zimaos:3031
+}
+
+kavita.redmaster.tech {
+	reverse_proxy zimaos:5150
+}
+
+barber.redmaster.tech {
+	reverse_proxy zimaos:3032
+}

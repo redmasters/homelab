@@ -1,0 +1,11 @@
+[Unit]
+Description=Executar periodicamente o coletor de containers ociosos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

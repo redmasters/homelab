@@ -1,0 +1,97 @@
+---
+# --- Identidade / rede ---
+homelab_hostname: homelab
+homelab_user: red
+homelab_timezone: America/Fortaleza
+
+# UID/GID usados pelos containers (confira com `id` no servidor).
+homelab_puid: 1000
+homelab_pgid: 1000
+
+# A chave pública do controller é lida de ~/.ssh/id_ed25519.pub.
+# Você também pode usar HOMELAB_SSH_PUBKEY ou adicionar chaves nesta lista.
+homelab_ssh_public_keys:
+  - "{{ lookup('file', lookup('env', 'HOME') ~ '/.ssh/id_ed25519.pub', errors='ignore') }}"
+  - "{{ lookup('file', lookup('env', 'HOME') ~ '/.ssh/redlinux_key.pub', errors='ignore') }}"
+  - "{{ lookup('env', 'HOMELAB_SSH_PUBKEY') | default('', true) }}"
+
+# SSH nativo liberado na LAN (RFC1918) e na tailnet.
+# Restrinja para apenas a tailnet depois que o Tailscale estiver validado.
+homelab_ssh_allowed_cidrs:
+  - 192.168.0.0/16
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+  - 100.64.0.0/10
+
+# --- Tailscale (nativo) ---
+# Exporte TAILSCALE_AUTHKEY=tskey-auth-... no shell antes de rodar o playbook.
+# Gere uma auth key reutilizável e com tag (ex.: tag:homelab).
+tailscale_auth_key: "{{ lookup('env', 'TAILSCALE_AUTHKEY') | default('', true) }}"
+homelab_tailscale_extra_args: []
+# Ex.: homelab_tailscale_extra_args: ["--accept-routes"]
+
+# --- Hardware / sistema ---
+homelab_zram_percent: 50
+homelab_swapfile: /swapfile
+homelab_swap_size: 2G
+
+# --- Stack Docker ---
+homelab_compose_dir: /srv/homelab
+
+# --- Ativacao sob demanda (systemd socket activation) ---
+# As UIs dos containers ficam publicadas apenas em 127.0.0.1; o Ansible cria
+# sockets systemd em TS_IP:<porta> que iniciam o container na primeira conexao.
+# Servicos nesta lista sao parados apos homelab_idle_timeout sem conexoes e
+# religados automaticamente quando o socket recebe uma nova conexao.
+homelab_idle_stop_enabled: true
+# Aceita time spans do systemd: 15min, 1h, 30min 30s etc.
+homelab_idle_timeout: 30min
+# Tempo maximo (segundos) que o proxy espera a porta local do container abrir.
+homelab_wake_timeout_secs: 120
+# Foundry pode baixar a distribuicao no primeiro start; damos mais tempo.
+homelab_wake_timeout_overrides:
+  foundry: 300
+# qBittorrent fica de fora por padrao: downloads/seeds ativos nao aparecem como
+# conexoes na WebUI e seriam interrompidos. Os *arr pausam tarefas de fundo
+# (RSS, importacao, sincronizacao) enquanto ociosos; remova-os desta lista se
+# precisar de automacao 24/7. Foundry so e incluido se estiver habilitado.
+homelab_idle_services:
+  - jellyfin
+  - seerr
+  - prowlarr
+  - sonarr
+  - radarr
+  - lidarr
+  - bazarr
+  - navidrome
+  - foundry
+
+# Portas TCP das UIs, usadas para gerar os sockets systemd.
+homelab_service_ports:
+  jellyfin: 8096
+  seerr: 5055
+  prowlarr: 9696
+  sonarr: 8989
+  radarr: 7878
+  lidarr: 8686
+  bazarr: 6767
+  qbittorrent: 8081
+  navidrome: 4533
+  foundry: 30000
+
+# Foundry fica no profile "foundry" (precisa de licença/credenciais).
+# Ative com: ansible-playbook site.yml -e homelab_foundry_enabled=true
+homelab_foundry_enabled: false
+
+# Segredos do Foundry vindos do ambiente (não commite valores reais).
+# FOUNDRY_USERNAME/FOUNDRY_PASSWORD são necessários para baixar a distribuição;
+# FOUNDRY_LICENSE_KEY é opcional (se omitido, usa a licença da conta).
+foundry_admin_key: "{{ lookup('env', 'FOUNDRY_ADMIN_KEY') | default('troque-esta-chave', true) }}"
+foundry_license_key: "{{ lookup('env', 'FOUNDRY_LICENSE_KEY') | default('', true) }}"
+foundry_username: "{{ lookup('env', 'FOUNDRY_USERNAME') | default('', true) }}"
+foundry_password: "{{ lookup('env', 'FOUNDRY_PASSWORD') | default('', true) }}"
+
+# Exposicao do Foundry via Caddy com HTTPS (opcional).
+# Ex.: FOUNDRY_HOSTNAME=foundry.redmaster.tech e FOUNDRY_PROXY_SSL=true
+foundry_hostname: "{{ lookup('env', 'FOUNDRY_HOSTNAME') | default('', true) }}"
+foundry_proxy_ssl: "{{ lookup('env', 'FOUNDRY_PROXY_SSL') | default('', true) }}"

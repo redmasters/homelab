@@ -1,0 +1,11 @@
+---
+all:
+  children:
+    homelab:
+      hosts:
+        homelab:
+          # IP atual do Ubuntu Server na LAN, usado no primeiro acesso.
+          # Depois de conectado ao Tailscale, você pode usar o MagicDNS "homelab".
+          ansible_host: 192.168.0.50
+          ansible_user: red
+          # ansible_ssh_private_key_file: ~/.ssh/id_ed25519

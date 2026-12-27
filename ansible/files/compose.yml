@@ -1,0 +1,182 @@
+---
+# As UIs dos containers ficam publicadas apenas em 127.0.0.1. O Ansible cria
+# sockets systemd em ${TS_IP}:<porta> (com ativacao sob demanda) que
+# encaminham para essas portas locais. Apenas as portas de torrent do
+# qBittorrent ficam publicadas diretamente em ${TS_IP}.
+x-env: &env
+  TZ: ${TZ}
+  PUID: ${PUID}
+  PGID: ${PGID}
+
+x-arr: &arr
+  restart: unless-stopped
+  environment: *env
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  jellyfin:
+    <<: *arr
+    image: lscr.io/linuxserver/jellyfin:latest
+    container_name: jellyfin
+    volumes:
+      - ./config/jellyfin:/config
+      # O LinuxServer define JELLYFIN_CACHE_DIR=/config/cache
+      - ./cache/jellyfin:/config/cache
+      - ./data/media:/data/media:ro
+    devices:
+      - /dev/dri:/dev/dri
+    ports:
+      - "127.0.0.1:8096:8096"
+    mem_limit: 1200m
+
+  seerr:
+    <<: *arr
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    volumes:
+      - ./config/seerr:/app/config
+    ports:
+      - "127.0.0.1:5055:5055"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/settings/public || exit 1"]
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+
+  prowlarr:
+    <<: *arr
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    volumes:
+      - ./config/prowlarr:/config
+    ports:
+      - "127.0.0.1:9696:9696"
+    mem_limit: 384m
+
+  sonarr:
+    <<: *arr
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: sonarr
+    volumes:
+      - ./config/sonarr:/config
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8989:8989"
+    mem_limit: 512m
+
+  radarr:
+    <<: *arr
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    volumes:
+      - ./config/radarr:/config
+      - ./data:/data
+    ports:
+      - "127.0.0.1:7878:7878"
+    mem_limit: 512m
+
+  lidarr:
+    <<: *arr
+    image: lscr.io/linuxserver/lidarr:latest
+    container_name: lidarr
+    volumes:
+      - ./config/lidarr:/config
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8686:8686"
+    mem_limit: 512m
+
+  bazarr:
+    <<: *arr
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    volumes:
+      - ./config/bazarr:/config
+      - ./data:/data
+    ports:
+      - "127.0.0.1:6767:6767"
+    mem_limit: 384m
+
+  qbittorrent:
+    <<: *arr
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    environment:
+      <<: *env
+      WEBUI_PORT: 8081
+      TORRENTING_PORT: 6881
+    volumes:
+      - ./config/qbittorrent:/config
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8081:8081"
+      - "${TS_IP}:6881:6881"
+      - "${TS_IP}:6881:6881/udp"
+    stop_grace_period: 10s
+    mem_limit: 512m
+
+  navidrome:
+    image: navidrome/navidrome:latest
+    container_name: navidrome
+    restart: unless-stopped
+    # PUID/PGID do LinuxServer nao se aplicam aqui; use user: UID:GID
+    user: "${PUID}:${PGID}"
+    environment:
+      ND_LOGLEVEL: info
+      ND_DATAFOLDER: /data
+      ND_MUSICFOLDER: /music
+      ND_PORT: 4533
+    volumes:
+      - ./config/navidrome:/data
+      - ./data/media/music:/music:ro
+    ports:
+      - "127.0.0.1:4533:4533"
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  foundry:
+    image: ghcr.io/felddy/foundryvtt:14
+    container_name: foundry
+    profiles: ["foundry"]
+    restart: unless-stopped
+    # O hostname fixo e obrigatorio: a licenca do Foundry e vinculada a ele.
+    hostname: foundry
+    environment:
+      TZ: ${TZ}
+      FOUNDRY_ADMIN_KEY: ${FOUNDRY_ADMIN_KEY:-troque-esta-chave}
+      FOUNDRY_LICENSE_KEY: ${FOUNDRY_LICENSE_KEY:-}
+      FOUNDRY_USERNAME: ${FOUNDRY_USERNAME:-}
+      FOUNDRY_PASSWORD: ${FOUNDRY_PASSWORD:-}
+      FOUNDRY_MINIFY_STATIC_FILES: "true"
+      FOUNDRY_COMPRESS_WEBSOCKET: "true"
+      FOUNDRY_TELEMETRY: "false"
+      CONTAINER_PRESERVE_CONFIG: "true"
+      # Preenchidos pelo .env quando o Foundry e exposto via Caddy com HTTPS
+      # (exporte FOUNDRY_HOSTNAME e FOUNDRY_PROXY_SSL antes do playbook).
+      FOUNDRY_HOSTNAME: ${FOUNDRY_HOSTNAME:-}
+      FOUNDRY_PROXY_SSL: ${FOUNDRY_PROXY_SSL:-}
+    volumes:
+      - ./config/foundry:/data
+    ports:
+      - "127.0.0.1:30000:30000"
+    mem_limit: 1024m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
