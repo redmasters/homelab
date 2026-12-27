@@ -78,7 +78,7 @@ Notebook Ubuntu Server ("homelab")
 
 ## Pré-requisitos
 
-1. **Ubuntu Server** instalado no notebook com o pacote **OpenSSH Server** habilitado (marque na instalação; se não marcou, rode no console local: `sudo apt update && sudo apt install -y openssh-server`).
+1. **Ubuntu Server** instalado no notebook com o pacote **OpenSSH Server** habilitado (marque na instalação; se não marcou, rode no console local: `sudo apt update && sudo apt install -y openssh-server`). Configure um IP fixo na instalação conforme a seção [IP fixo no instalador do Ubuntu Server](#ip-fixo-no-instalador-do-ubuntu-server).
 2. Acesso SSH da máquina controladora ao notebook pela LAN, com um usuário existente que tenha `sudo` (por padrão, `red`).
 3. **Ansible** (`ansible-core` 2.14+) **na controladora** (este computador), não no notebook. Exemplo com venv:
    ```bash
@@ -93,6 +93,30 @@ Notebook Ubuntu Server ("homelab")
    - Marque **Reusable** e associe uma tag, ex.: `tag:homelab`.
    - Configure `tagOwners`, `grants` e a regra `ssh` conforme `docs/tailscale-acl.example.hujson`.
 5. Domínio/subdomínios na Oracle (para o Caddy) e acesso à VPS.
+
+### IP fixo no instalador do Ubuntu Server
+
+Na tela de rede do instalador (**Network connections**), selecione a interface conectada à sua LAN (ex.: `eno1`, `enp...` ou `eth0`) → **Edit IPv4** → método **Manual** e preencha os campos:
+
+| Campo | O que informar | Exemplo |
+|---|---|---|
+| **Subnet** | A rede em notação CIDR, com a máscara no final — **não** é o IP do notebook. Redes domésticas normalmente usam `/24` (máscara `255.255.255.0`). | `192.168.0.0/24` |
+| **Address** | O IP fixo escolhido para o notebook, dentro dessa rede e fora do intervalo DHCP do roteador (ou reservado no DHCP). Não pode estar em uso por outro aparelho; use o mesmo valor em `ansible_host` no `inventory.yml`. | `192.168.0.50` |
+| **Gateway** | O IP do roteador na LAN. | `192.168.0.1` |
+| **Name servers** | Servidores DNS separados por vírgula. Pode usar o próprio roteador ou DNS públicos; o Tailscale/MagicDNS será configurado depois pelo playbook. | `1.1.1.1, 8.8.8.8` |
+| **Search domains** | Domínio local usado para resolver nomes curtos. Em rede doméstica normalmente deixe **em branco**; se o roteador tiver um domínio local (ex.: `lan` ou `home.arpa`), informe-o. Para vários, separe por vírgula. | *(vazio)* |
+
+Exemplo preenchido para uma rede `192.168.0.0/24` com roteador em `192.168.0.1`:
+
+```text
+Subnet:         192.168.0.0/24
+Address:        192.168.0.50
+Gateway:        192.168.0.1
+Name servers:   1.1.1.1, 8.8.8.8
+Search domains: (deixe vazio)
+```
+
+Ajuste a rede conforme o seu roteador: por exemplo, se o gateway for `192.168.15.1`, use `Subnet: 192.168.15.0/24` e `Address: 192.168.15.50`. Se não souber o gateway/DNS, consulte no roteador ou em outro computador conectado à mesma rede (`ip route` mostra a linha `default via ...`; `resolvectl status` ou `cat /etc/resolv.conf` mostra os DNS). Salve a configuração, confirme a tela de revisão e só depois conclua a instalação. Após instalar, valide no notebook com `ip -4 addr show`, `ip route` e `resolvectl status`.
 
 ## Instalação automatizada (Ansible)
 
