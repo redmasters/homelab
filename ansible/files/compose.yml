@@ -217,10 +217,13 @@ services:
       FOUNDRY_MINIFY_STATIC_FILES: "true"
       FOUNDRY_COMPRESS_WEBSOCKET: "true"
       FOUNDRY_TELEMETRY: "false"
-      CONTAINER_PRESERVE_CONFIG: "true"
+      # Sem CONTAINER_PRESERVE_CONFIG: options.json e regenerado a cada start
+      # a partir das variaveis, inclusive hostname e proxyPort/proxySSL.
       # Preenchidos pelo .env quando o Foundry e exposto via Caddy com HTTPS
-      # (exporte FOUNDRY_HOSTNAME e FOUNDRY_PROXY_SSL antes do playbook).
+      # (exporte FOUNDRY_HOSTNAME, FOUNDRY_PROXY_SSL e, se preciso,
+      # FOUNDRY_PROXY_PORT antes do playbook).
       FOUNDRY_HOSTNAME: ${FOUNDRY_HOSTNAME:-}
+      FOUNDRY_PROXY_PORT: ${FOUNDRY_PROXY_PORT:-}
       FOUNDRY_PROXY_SSL: ${FOUNDRY_PROXY_SSL:-}
     volumes:
       - ./config/foundry:/data

@@ -123,6 +123,11 @@ foundry_admin_key: "{{ lookup('env', 'FOUNDRY_ADMIN_KEY') | default('troque-esta
 foundry_license_key: "{{ lookup('env', 'FOUNDRY_LICENSE_KEY') | default('', true) }}"
 
 # Exposicao do Foundry via Caddy com HTTPS (opcional).
-# Ex.: FOUNDRY_HOSTNAME=foundry.example.com e FOUNDRY_PROXY_SSL=true
+# Ex.: FOUNDRY_HOSTNAME=foundry.example.com e FOUNDRY_PROXY_SSL=true.
+# Com proxy SSL ativo, a porta publica assume 443; sobrescreva com
+# FOUNDRY_PROXY_PORT se o Caddy escutar em outra porta.
 foundry_hostname: "{{ lookup('env', 'FOUNDRY_HOSTNAME') | default('', true) }}"
 foundry_proxy_ssl: "{{ lookup('env', 'FOUNDRY_PROXY_SSL') | default('', true) }}"
+foundry_proxy_port: >-
+  {{ lookup('env', 'FOUNDRY_PROXY_PORT')
+     | default('443' if (foundry_proxy_ssl | lower) in ['true', '1', 'yes', 'on'] else '', true) }}

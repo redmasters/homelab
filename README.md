@@ -175,6 +175,7 @@ O Foundry exige licença, consome cerca de 1 GB de RAM e por isso fica no profil
    export FOUNDRY_LICENSE_KEY='sua-licenca-completa'
    export FOUNDRY_HOSTNAME=foundry.example.com      # opcional, para HTTPS via Caddy
    export FOUNDRY_PROXY_SSL=true                    # opcional, junto com o anterior
+   export FOUNDRY_PROXY_PORT=443                    # padrão com proxy SSL; ajuste se o Caddy usar outra porta
    ansible-playbook site.yml --ask-become-pass -e homelab_foundry_enabled=true
    ```
 
@@ -183,7 +184,8 @@ O Foundry exige licença, consome cerca de 1 GB de RAM e por isso fica no profil
 - No primeiro start, o container instala o Foundry a partir do zip e grava a licença em `config/foundry/Config/license.json`. Depois disso, parar e iniciar o container sob demanda não precisa baixar nada novamente.
 - O diretório `config/foundry/container_cache/` precisa ser mantido no servidor; o zip também é preservado ali para reinstalações e conferência de versão.
 - A versão é fixa de propósito: `homelab_foundry_version` define a tag da imagem, `FOUNDRY_VERSION` dentro do container e o nome esperado do zip. Para atualizar o Foundry, altere `homelab_foundry_version` em `ansible/group_vars/homelab.yml`, baixe o zip correspondente com esse nome para o cache e rode o playbook novamente.
-- O container exige `hostname: foundry` fixo porque a licença é vinculada a ele; o compose mantém `CONTAINER_PRESERVE_CONFIG=true`.
+- O container exige `hostname: foundry` fixo porque a licença é vinculada a ele. As opções do Foundry (`options.json`) são regeneradas a cada start a partir das variáveis do `.env`; alterações feitas na UI de configuração para opções de servidor não persistem.
+- Para acesso via Caddy com HTTPS, exporte `FOUNDRY_HOSTNAME`, `FOUNDRY_PROXY_SSL=true` e, se o Caddy escutar em outra porta pública, `FOUNDRY_PROXY_PORT` (o padrão com proxy SSL é `443`).
 - O socket `homelab-proxy-foundry.socket` (`TS_IP:30000` e IP da LAN) só é criado quando `homelab_foundry_enabled=true`. Por isso, se editar os segredos manualmente em `/srv/homelab/.env`, rode o playbook com essa variável em vez de apenas `docker compose --profile foundry up -d`; sem o socket, o container fica acessível só em `127.0.0.1:30000`.
 - Ao desativar o profile, o playbook para e remove as unidades do Foundry.
 - Expor o Foundry publicamente é menos seguro; se não precisar, remova o bloco correspondente do Caddyfile.
@@ -339,6 +341,7 @@ export FOUNDRY_ADMIN_KEY='uma-chave-admin-forte'
 export FOUNDRY_LICENSE_KEY='sua-licenca-completa'
 export FOUNDRY_HOSTNAME=foundry.example.com      # opcional, para HTTPS via Caddy
 export FOUNDRY_PROXY_SSL=true                    # opcional, junto com o anterior
+export FOUNDRY_PROXY_PORT=443                    # padrão com proxy SSL; ajuste se o Caddy usar outra porta
 ```
 
 - `PIHOLE_ADMIN_PASSWORD` é obrigatória em **toda** execução do playbook (para o `.env` continuar consistente); exporte-a novamente antes de reaplicar alterações.
@@ -505,7 +508,7 @@ O arquivo `docs/Caddyfile.example` traz um exemplo de Caddyfile para uma VPS Ora
 - A página de espera é um HTML autocontido (CSS/JS inline, sem CDN). Para serviços cujo container pode estar ocioso (`Jellyfin`, `Seerr`, `Navidrome` e `Foundry`), os sites usam `dial_timeout 3s` e `response_header_timeout 3s` no `reverse_proxy` e o bloco `handle_errors 502 503 504 { import wake_page }`. Quando o backend não responde a tempo, o Caddy serve a página com HTTP 200, `Cache-Control: no-store`, `Retry-After: 2` e `X-Homelab-Waking: 1`; o JS consulta a URL a cada 2 segundos e recarrega quando o app responder (desiste após 150 s, ou 330 s para o Foundry).
 - O `handle_errors 502 503 504` trata apenas erros de conexão/timeout do `reverse_proxy`; respostas 4xx/5xx do próprio serviço passam direto.
 - O Jellyfin por subcaminho (`/jellyfin*`) pode não carregar os assets sem configurar o Base URL do Jellyfin. Se ocorrer, crie um subdomínio próprio (por exemplo `jellyfin.example.com`) apontando para `homelab:8096` e ajuste o link no dashboard.
-- Para o Foundry em HTTPS, exporte `FOUNDRY_HOSTNAME=foundry.example.com` e `FOUNDRY_PROXY_SSL=true` antes de rodar o playbook (o `.env` e o compose repassam as variáveis ao container) e recrie o container.
+- Para o Foundry em HTTPS, exporte `FOUNDRY_HOSTNAME=foundry.example.com`, `FOUNDRY_PROXY_SSL=true` e `FOUNDRY_PROXY_PORT=443` antes de rodar o playbook (o `.env` e o compose repassam as variáveis ao container) e recrie o container.
 - O bloco `homelab.example.com` inclui um dashboard estático opcional em `/var/www/html`; remova esse bloco ou ajuste-o se não usar um dashboard próprio.
 - Valide e recarregue após editar (`caddy validate --config /etc/caddy/Caddyfile` e `sudo systemctl reload caddy`, ou o equivalente do seu container).
 - Se o Caddy rodar em container, ele precisa alcançar a tailnet (o mais simples é `network_mode: host`).
@@ -541,6 +544,7 @@ Esta seção reúne sugestões para quem for montar ou melhorar o hardware; nada
 - **Sonarr/Radarr/Lidarr com erro `download client qBittorrent places downloads in /downloads ...`:** a imagem do qBittorrent usa `/downloads` por padrão, mas o compose só monta `./data:/data`; não crie mapeamento remoto. Em **qBittorrent → Ferramentas → Opções → Downloads**, ajuste o caminho padrão para `/data/downloads` (e o de incompletos para `/data/downloads/incomplete`, se ativado). Selecione os torrents existentes e use **Definir local** para movê-los para `/data/downloads`; depois reinicie o Sonarr/Radarr/Lidarr (ou aguarde o próximo health check) para limpar o aviso.
 - **Seerr não inicia ou perdeu dados:** confira `sudo docker compose logs seerr`; se houver um diretório `config/jellyseerr`, faça backup antes de rodar o playbook, que o renomeia para `config/seerr`, ajusta o dono para `1000:1000` e deixa a primeira subida importar os dados.
 - **Foundry não instala ou não licencia:** confirme que `FOUNDRY_ADMIN_KEY` e `FOUNDRY_LICENSE_KEY` estão definidos, que o arquivo `/srv/homelab/config/foundry/container_cache/foundryvtt-14.371.zip` existe com esse nome exato, que a imagem está em `ghcr.io/felddy/foundryvtt:14.371` e que o `hostname: foundry` do compose não foi alterado; veja `sudo docker compose logs foundry`. Se o zip estiver corrompido ou for da versão errada, baixe novamente a distribuição Node.js 14.371 em foundryvtt.com.
+- **Foundry rejeita o WebSocket (`Rejected socket handshake from origin ...`):** confira em `/srv/homelab/config/foundry/Config/options.json` se `hostname` é o domínio público, `proxySSL` é `true` e `proxyPort` é `443` (ou a porta pública do Caddy). O compose não usa `CONTAINER_PRESERVE_CONFIG`, então esse arquivo é regenerado a partir do `.env` a cada start; após alterar `FOUNDRY_HOSTNAME`, `FOUNDRY_PROXY_SSL` ou `FOUNDRY_PROXY_PORT`, rode o playbook ou recrie o container com `sudo docker compose --profile foundry up -d --force-recreate foundry`.
 - **Jellyfin sem transcode por hardware:** verifique `/dev/dri` no host e os drivers; a imagem LinuxServer ajusta as permissões automaticamente. Se usar a imagem oficial `jellyfin/jellyfin`, adicione `group_add` com o GID de `render` (`getent group render`) e monte `/dev/dri`.
 - **Serviço sob demanda não acorda ou demora:** confira `systemctl status homelab-proxy-<serviço>.socket homelab-proxy-<serviço>.service`, `journalctl -u homelab-proxy-<serviço>.service` e `sudo docker compose logs <serviço>`. O helper aguarda até `homelab_wake_timeout_secs` (120 s; Foundry 300 s) a porta local abrir; se o container não existir, o serviço falha com erro claro no journal.
 - **Serviço para sozinho durante uso:** o timeout mede conexões TCP/WebSockets abertas no proxy, não atividade interna do container. Aumente `homelab_idle_timeout`, remova o serviço de `homelab_idle_services` ou, no caso de qBittorrent, mantenha-o fora da lista (padrão). O `ExecStopPost` e o coletor usam `docker stop -t 20`, permitindo shutdown gracioso.

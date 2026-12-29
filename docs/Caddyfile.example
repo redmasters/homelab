@@ -95,6 +95,7 @@ navidrome.example.com {
 # Para HTTPS, exporte tambem no playbook/ambiente do notebook:
 #   FOUNDRY_HOSTNAME=foundry.example.com
 #   FOUNDRY_PROXY_SSL=true
+#   FOUNDRY_PROXY_PORT=443   # padrao quando FOUNDRY_PROXY_SSL=true
 # Opcional: remova este bloco se nao usar Foundry ou preferir acesso apenas
 # pela tailnet/LAN.
 foundry.example.com {
