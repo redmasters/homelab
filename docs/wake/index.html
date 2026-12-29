@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Iniciando o serviço… — Homelab</title>
+  <noscript><meta http-equiv="refresh" content="5"></noscript>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --ring: rgba(2, 132, 199, 0.16);
+      --border: #e2e8f0;
+      --danger: #b91c1c;
+      --button-text: #ffffff;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #111827;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --ring: rgba(56, 189, 248, 0.16);
+        --border: #1f2937;
+        --danger: #f87171;
+        --button-text: #0b1120;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      background: radial-gradient(circle at top, var(--ring), transparent 55%), var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+
+    .card {
+      width: min(100%, 30rem);
+      padding: 2rem 1.75rem;
+      text-align: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 1.25rem;
+      box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.35);
+    }
+
+    .spinner {
+      width: 3rem;
+      height: 3rem;
+      margin: 0 auto 1.25rem;
+      border: 4px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spinner {
+        animation-duration: 2.5s;
+      }
+    }
+
+    .eyebrow {
+      margin: 0 0 0.35rem;
+      color: var(--accent);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0 0 0.75rem;
+      font-size: clamp(1.35rem, 4vw, 1.75rem);
+      line-height: 1.2;
+    }
+
+    .message {
+      margin: 0 0 0.9rem;
+      color: var(--muted);
+    }
+
+    .elapsed {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.875rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .failure {
+      margin-top: 1rem;
+      color: var(--danger);
+      font-size: 0.925rem;
+    }
+
+    .failure p {
+      margin: 0.25rem 0;
+    }
+
+    .retry {
+      margin-top: 1.25rem;
+      padding: 0.65rem 1.1rem;
+      border: 0;
+      border-radius: 0.65rem;
+      background: var(--accent);
+      color: var(--button-text);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .retry:hover {
+      filter: brightness(1.08);
+    }
+
+    .retry:focus-visible {
+      outline: 3px solid var(--ring);
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <main class="card" role="status" aria-live="polite">
+    <div id="spinner" class="spinner" aria-hidden="true"></div>
+    <p class="eyebrow">Homelab</p>
+    <h1 id="title">Iniciando o serviço…</h1>
+    <p id="message" class="message">O serviço estava em repouso para economizar recursos. Esta página será recarregada automaticamente quando ele responder.</p>
+    <p id="elapsed" class="elapsed">Aguardando há 0 s</p>
+    <div id="failure" class="failure" hidden>
+      <p>O serviço não respondeu dentro do tempo esperado.</p>
+      <p>Verifique se o notebook está ligado e se o Tailscale está conectado; depois tente novamente.</p>
+    </div>
+    <button id="retry" class="retry" type="button" hidden>Recarregar página</button>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var POLL_INTERVAL_MS = 2000;
+      var FETCH_TIMEOUT_MS = 8000;
+      var service = detectService();
+      var isFoundry = service === "Foundry VTT";
+      var maxWaitMs = isFoundry ? 330000 : 150000;
+      var startedAt = Date.now();
+      var done = false;
+      var pollTimer = null;
+
+      var titleEl = document.getElementById("title");
+      var messageEl = document.getElementById("message");
+      var elapsedEl = document.getElementById("elapsed");
+      var spinnerEl = document.getElementById("spinner");
+      var failureEl = document.getElementById("failure");
+      var retryEl = document.getElementById("retry");
+
+      if (service !== "serviço") {
+        titleEl.textContent = "Iniciando " + service + "…";
+        document.title = "Iniciando " + service + "… — Homelab";
+      }
+
+      function detectService() {
+        var host = window.location.hostname.toLowerCase();
+        var path = window.location.pathname;
+
+        if (host.indexOf("jellyfin.") === 0 || path.indexOf("/jellyfin") === 0) {
+          return "Jellyfin";
+        }
+        if (host.indexOf("jellyseer.") === 0 || host.indexOf("seerr.") === 0) {
+          return "Seerr";
+        }
+        if (host.indexOf("navidrome.") === 0) {
+          return "Navidrome";
+        }
+        if (host.indexOf("foundry.") === 0) {
+          return "Foundry VTT";
+        }
+        return "serviço";
+      }
+
+      function updateElapsed() {
+        if (done) {
+          return;
+        }
+        var seconds = Math.floor((Date.now() - startedAt) / 1000);
+        elapsedEl.textContent = "Aguardando há " + seconds + " s";
+        if (seconds >= 15) {
+          messageEl.textContent = "Ainda iniciando… o primeiro carregamento pode ser mais demorado.";
+        }
+      }
+
+      function showFailure() {
+        done = true;
+        window.clearTimeout(pollTimer);
+        spinnerEl.hidden = true;
+        messageEl.hidden = true;
+        elapsedEl.hidden = true;
+        failureEl.hidden = false;
+        retryEl.hidden = false;
+        titleEl.textContent = "Não foi possível iniciar o serviço";
+        document.title = "Falha ao iniciar — Homelab";
+        retryEl.focus();
+      }
+
+      async function isStillWaking() {
+        var controller = new AbortController();
+        var timer = window.setTimeout(function () {
+          controller.abort();
+        }, FETCH_TIMEOUT_MS);
+
+        try {
+          var response = await fetch(window.location.href, {
+            method: "GET",
+            cache: "no-store",
+            credentials: "same-origin",
+            redirect: "follow",
+            signal: controller.signal,
+            headers: {
+              "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"
+            }
+          });
+
+          if (response.body) {
+            response.body.cancel().catch(function () {});
+          }
+          return response.headers.get("X-Homelab-Waking") === "1";
+        } catch (error) {
+          return true;
+        } finally {
+          window.clearTimeout(timer);
+        }
+      }
+
+      async function poll() {
+        if (done) {
+          return;
+        }
+        if (Date.now() - startedAt >= maxWaitMs) {
+          showFailure();
+          return;
+        }
+
+        var waking = await isStillWaking();
+        if (done) {
+          return;
+        }
+        if (!waking) {
+          done = true;
+          window.location.reload();
+          return;
+        }
+        pollTimer = window.setTimeout(poll, POLL_INTERVAL_MS);
+      }
+
+      retryEl.addEventListener("click", function () {
+        window.location.reload();
+      });
+
+      window.setInterval(updateElapsed, 1000);
+      updateElapsed();
+      pollTimer = window.setTimeout(poll, POLL_INTERVAL_MS);
+    })();
+  </script>
+</body>
+</html>

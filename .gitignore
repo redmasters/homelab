@@ -1,5 +1,4 @@
-# Inventário local e segredos
-ansible/inventory.yml
-ansible/*.retry
+# Inventário local (contém IPs, usuário e caminho da chave SSH) e segredos
+inventory.yml
 .env
 *.retry

@@ -4,12 +4,23 @@ homelab_hostname: homelab
 homelab_user: red
 homelab_timezone: America/Fortaleza
 
+# IP e rede da LAN do notebook. Todos os servicos com socket systemd escutam
+# tambem no IP da LAN (alem do IP Tailscale), preservando a ativacao sob
+# demanda. Servicos novos adicionados a homelab_service_ports entram
+# automaticamente. Para nao expor um servico na LAN, liste-o em
+# homelab_lan_exclude_services. O UFW libera as portas somente para
+# homelab_lan_cidr; para restringir a um unico cliente, use /32.
+homelab_lan_ip: 192.168.2.101
+homelab_lan_cidr: 192.168.2.0/24
+homelab_lan_exclude_services: []
+
 # UID/GID usados pelos containers (confira com `id` no servidor).
 homelab_puid: 1000
 homelab_pgid: 1000
 
-# A chave pública do controller é lida de ~/.ssh/id_ed25519.pub.
-# Você também pode usar HOMELAB_SSH_PUBKEY ou adicionar chaves nesta lista.
+# Chaves públicas do controller lidas de ~/.ssh/id_ed25519.pub e
+# ~/.ssh/redlinux_key.pub (quando existirem). Você também pode usar
+# HOMELAB_SSH_PUBKEY ou adicionar chaves nesta lista.
 homelab_ssh_public_keys:
   - "{{ lookup('file', lookup('env', 'HOME') ~ '/.ssh/id_ed25519.pub', errors='ignore') }}"
   - "{{ lookup('file', lookup('env', 'HOME') ~ '/.ssh/redlinux_key.pub', errors='ignore') }}"
@@ -38,9 +49,31 @@ homelab_swap_size: 2G
 # --- Stack Docker ---
 homelab_compose_dir: /srv/homelab
 
+# --- Pi-hole (DNS/DHCP somente na LAN) ---
+# Senha da UI/API do Pi-hole lida do ambiente (obrigatoria, minimo 8 chars).
+pihole_admin_password: "{{ lookup('env', 'PIHOLE_ADMIN_PASSWORD') | default('', true) }}"
+# Interface/rede da LAN usadas pelo DNS e pelo DHCP do Pi-hole.
+homelab_pihole_lan_interface: enp2s0f1
+homelab_pihole_lan_cidr: "{{ homelab_lan_cidr }}"
+homelab_pihole_gateway: 192.168.2.1
+homelab_pihole_netmask: 255.255.255.0
+homelab_pihole_upstreams:
+  - 1.1.1.1
+  - 8.8.8.8
+# Como o roteador nao permite desativar o DHCP nem trocar o DNS entregue por
+# ele, o DHCP do Pi-hole fica desligado por padrao para evitar dois servidores
+# DHCP na mesma LAN. Configure manualmente o DNS dos clientes que devem usar
+# o Pi-hole (192.168.2.101). Ative apenas se o DHCP do roteador for desligado
+# ou substituido no futuro; a faixa deve ficar fora dos IPs fixos da rede.
+homelab_pihole_dhcp_enabled: false
+homelab_pihole_dhcp_start: 192.168.2.150
+homelab_pihole_dhcp_end: 192.168.2.240
+homelab_pihole_dhcp_lease_time: 24h
+
 # --- Ativacao sob demanda (systemd socket activation) ---
 # As UIs dos containers ficam publicadas apenas em 127.0.0.1; o Ansible cria
-# sockets systemd em TS_IP:<porta> que iniciam o container na primeira conexao.
+# sockets systemd em TS_IP:<porta> e LAN_IP:<porta> (exceto servicos em
+# homelab_lan_exclude_services) que iniciam o container na primeira conexao.
 # Servicos nesta lista sao parados apos homelab_idle_timeout sem conexoes e
 # religados automaticamente quando o socket recebe uma nova conexao.
 homelab_idle_stop_enabled: true
@@ -51,19 +84,14 @@ homelab_wake_timeout_secs: 120
 # Foundry pode baixar a distribuicao no primeiro start; damos mais tempo.
 homelab_wake_timeout_overrides:
   foundry: 300
-# qBittorrent fica de fora por padrao: downloads/seeds ativos nao aparecem como
-# conexoes na WebUI e seriam interrompidos. Os *arr pausam tarefas de fundo
-# (RSS, importacao, sincronizacao) enquanto ociosos; remova-os desta lista se
-# precisar de automacao 24/7. Foundry so e incluido se estiver habilitado.
+# qBittorrent fica de fora: downloads/seeds ativos nao aparecem como conexoes
+# na WebUI e seriam interrompidos. Pi-hole tambem fica de fora: o DNS precisa
+# responder o tempo todo (e o DHCP, se habilitado). Os *arr ficam fora para
+# automacao 24/7.
+# Foundry so e incluido se estiver habilitado.
 homelab_idle_services:
   - jellyfin
   - seerr
-  - prowlarr
-  - sonarr
-  - radarr
-  - lidarr
-  - bazarr
-  - navidrome
   - foundry
 
 # Portas TCP das UIs, usadas para gerar os sockets systemd.
@@ -71,11 +99,13 @@ homelab_service_ports:
   jellyfin: 8096
   seerr: 5055
   prowlarr: 9696
+  jackett: 9117
   sonarr: 8989
   radarr: 7878
   lidarr: 8686
   bazarr: 6767
   qbittorrent: 8081
+  pihole: 8082
   navidrome: 4533
   foundry: 30000
 
@@ -92,6 +122,6 @@ foundry_username: "{{ lookup('env', 'FOUNDRY_USERNAME') | default('', true) }}"
 foundry_password: "{{ lookup('env', 'FOUNDRY_PASSWORD') | default('', true) }}"
 
 # Exposicao do Foundry via Caddy com HTTPS (opcional).
-# Ex.: FOUNDRY_HOSTNAME=foundry.redmaster.tech e FOUNDRY_PROXY_SSL=true
+# Ex.: FOUNDRY_HOSTNAME=foundry.example.com e FOUNDRY_PROXY_SSL=true
 foundry_hostname: "{{ lookup('env', 'FOUNDRY_HOSTNAME') | default('', true) }}"
 foundry_proxy_ssl: "{{ lookup('env', 'FOUNDRY_PROXY_SSL') | default('', true) }}"

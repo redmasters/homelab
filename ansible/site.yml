@@ -41,6 +41,21 @@
           ambiente para ativar o Foundry VTT (FOUNDRY_LICENSE_KEY e opcional).
       when: homelab_foundry_enabled | bool
 
+    - name: Validar configuracao do Pi-hole
+      ansible.builtin.assert:
+        that:
+          - pihole_admin_password | length >= 8
+          - homelab_pihole_lan_interface | length > 0
+          - homelab_pihole_lan_cidr | length > 0
+          - homelab_pihole_gateway | length > 0
+          - homelab_pihole_netmask | length > 0
+          - homelab_pihole_upstreams | length > 0
+          - not (homelab_pihole_dhcp_enabled | bool) or
+            (homelab_pihole_dhcp_start | length > 0 and homelab_pihole_dhcp_end | length > 0)
+        fail_msg: >-
+          Exporte PIHOLE_ADMIN_PASSWORD (minimo 8 caracteres) e verifique as
+          variaveis homelab_pihole_* em group_vars/homelab.yml.
+
     - name: Validar servicos sob demanda
       ansible.builtin.assert:
         that:
@@ -53,6 +68,21 @@
         homelab_proxy_services: >-
           {{ (homelab_service_ports.keys() | reject('equalto', 'foundry') | list)
              + (['foundry'] if (homelab_foundry_enabled | bool) else []) }}
+
+    - name: Validar configuracao de acesso pela LAN
+      ansible.builtin.assert:
+        that:
+          - homelab_lan_ip | length > 0
+          - homelab_lan_cidr | length > 0
+          - homelab_lan_exclude_services | difference(homelab_service_ports.keys() | list) | length == 0
+        fail_msg: >-
+          Verifique homelab_lan_ip, homelab_lan_cidr e homelab_lan_exclude_services
+          em group_vars/homelab.yml (servicos com proxy: {{ homelab_proxy_services | join(', ') }}).
+
+    - name: Definir servicos expostos na LAN
+      ansible.builtin.set_fact:
+        homelab_lan_services: >-
+          {{ homelab_proxy_services | difference(homelab_lan_exclude_services) | list }}
 
     - name: Definir servicos sob demanda efetivos
       ansible.builtin.set_fact:
@@ -390,11 +420,13 @@
         - "{{ homelab_compose_dir }}/config/jellyfin"
         - "{{ homelab_compose_dir }}/config/seerr"
         - "{{ homelab_compose_dir }}/config/prowlarr"
+        - "{{ homelab_compose_dir }}/config/jackett"
         - "{{ homelab_compose_dir }}/config/sonarr"
         - "{{ homelab_compose_dir }}/config/radarr"
         - "{{ homelab_compose_dir }}/config/lidarr"
         - "{{ homelab_compose_dir }}/config/bazarr"
         - "{{ homelab_compose_dir }}/config/qbittorrent"
+        - "{{ homelab_compose_dir }}/config/pihole"
         - "{{ homelab_compose_dir }}/config/navidrome"
         - "{{ homelab_compose_dir }}/config/foundry"
         - "{{ homelab_compose_dir }}/cache/jellyfin"
@@ -466,6 +498,7 @@
         group: root
         mode: "0644"
       loop: "{{ homelab_proxy_services }}"
+      register: homelab_proxy_socket_units
       notify: Recarregar systemd
 
     - name: Instalar unidades de proxy dos servicos
@@ -527,6 +560,15 @@
     - name: Recarregar systemd para aplicar unidades
       ansible.builtin.meta: flush_handlers
 
+    - name: Reiniciar sockets alterados para aplicar novos enderecos
+      ansible.builtin.systemd_service:
+        name: "homelab-proxy-{{ item.item }}.socket"
+        state: restarted
+      loop: "{{ homelab_proxy_socket_units.results }}"
+      when: item.changed
+      loop_control:
+        label: "{{ item.item }}"
+
     - name: Habilitar e iniciar sockets dos servicos
       ansible.builtin.systemd_service:
         name: "homelab-proxy-{{ item }}.socket"
@@ -567,6 +609,33 @@
         rule: allow
         interface: tailscale0
         direction: in
+
+    - name: Permitir servicos expostos na LAN
+      community.general.ufw:
+        rule: allow
+        port: "{{ homelab_service_ports[item] }}"
+        proto: tcp
+        from_ip: "{{ homelab_lan_cidr }}"
+      loop: "{{ homelab_lan_services }}"
+
+    - name: Permitir DNS do Pi-hole na LAN (TCP e UDP)
+      community.general.ufw:
+        rule: allow
+        port: "53"
+        proto: "{{ item }}"
+        from_ip: "{{ homelab_pihole_lan_cidr }}"
+      loop:
+        - tcp
+        - udp
+
+    - name: Permitir DHCP do Pi-hole na interface da LAN
+      community.general.ufw:
+        rule: allow
+        port: "67"
+        proto: udp
+        interface: "{{ homelab_pihole_lan_interface }}"
+        direction: in
+      when: homelab_pihole_dhcp_enabled | bool
 
     - name: Habilitar UFW com politica padrao de negar entrada
       community.general.ufw:

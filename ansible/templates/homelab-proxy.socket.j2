@@ -1,11 +1,17 @@
 [Unit]
 Description=Socket do homelab: {{ item }} (porta {{ homelab_service_ports[item] }})
-After=network.target tailscaled.service
+# Sem After=network.target/tailscaled.service: o socket e habilitado em
+# sockets.target e esse After criava um ciclo de ordenacao no boot.
+# FreeBind=true permite escutar nos IPs antes das interfaces existirem.
 
 [Socket]
 ListenStream={{ homelab_tailscale_ip }}:{{ homelab_service_ports[item] }}
+{% if item in homelab_lan_services %}
+# Tambem escuta na LAN para clientes sem Tailscale (ex.: TV). O UFW limita a origem.
+ListenStream={{ homelab_lan_ip }}:{{ homelab_service_ports[item] }}
+{% endif %}
 Service=homelab-proxy-{{ item }}.service
-# Permite escutar no IP Tailscale mesmo antes da interface existir no boot.
+# Permite escutar no IP Tailscale (e no IP LAN) antes das interfaces existirem.
 FreeBind=true
 NoDelay=true
 KeepAlive=true
