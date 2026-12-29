@@ -8,6 +8,10 @@
 # pelo IP Tailscale do notebook (veja TS_IP em /srv/homelab/.env ou rode
 # `tailscale ip -4` no notebook).
 #
+# Publica apenas os servicos listados abaixo (Jellyfin, Seerr, Navidrome e
+# Foundry). O dashboard local do homelab fica somente na LAN
+# (http://<homelab_lan_ip>:8090) e nao deve ser publicado por este Caddyfile.
+#
 # As portas 8096, 5055, 4533 e 30000 tem sockets systemd no notebook: o
 # primeiro acesso apos ociosidade acorda o container e pode levar alguns
 # segundos. O Caddy espera no maximo 3s pelos headers do upstream; se o
@@ -34,34 +38,19 @@
 	}
 }
 
-# Dashboard estatico + Jellyfin por subcaminho (opcional).
-# O Jellyfin roda em 127.0.0.1:8096 e e exposto pelo socket em TS_IP:8096.
-# Se o subcaminho /jellyfin nao carregar os assets, use um subdominio proprio
-# apontando para homelab:8096 (ex.: jellyfin.example.com) e ajuste o link do
-# dashboard. Remova este bloco se nao usar um dashboard estatico.
-homelab.example.com {
-	# Arquivos estaticos para raiz (dashboard)
-	file_server
-	root * /var/www/html
-
-	# Remove o prefixo /jellyfin antes de enviar a requisicao ao backend
-	handle_path /jellyfin* {
-		reverse_proxy homelab:8096 {
-			transport http {
-				dial_timeout 3s
-				response_header_timeout 3s
-			}
+# Jellyfin em subdominio proprio. O Jellyfin roda em 127.0.0.1:8096 e e
+# exposto pelo socket em TS_IP:8096. Prefira subdominio a subcaminho
+# (/jellyfin*), que pode nao carregar os assets sem configurar o Base URL.
+jellyfin.example.com {
+	reverse_proxy homelab:8096 {
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 3s
 		}
 	}
 
-	# Erros do proxy (servico acordando ou notebook fora) viram a pagina de
-	# espera; 404/403 de arquivos estaticos continuam no handler generico.
 	handle_errors 502 503 504 {
 		import wake_page
-	}
-
-	handle_errors {
-		respond "{http.error.status_code} - Algo deu errado"
 	}
 }
 

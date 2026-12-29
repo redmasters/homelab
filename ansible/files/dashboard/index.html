@@ -1,0 +1,1733 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Homelab — Painel do Servidor</title>
+  <link rel="icon" href="data:,">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #171717;
+      --surface-graphite: #272727;
+      --surface-elevated: #303030;
+      --surface-inner: #1f1f1f;
+      --outline-subtle: #343434;
+      --talim-blue: #205cdf;
+      --talim-blue-hover: #2b68ec;
+      --on-talim-blue: #ffffff;
+      --paper: #ffffff;
+      --muted: #a1a1aa;
+      --status-active: #2ad26b;
+      --status-active-bg: #133522;
+      --on-status-active-bg: #4ade80;
+      --status-starting: #f59e0b;
+      --status-starting-bg: #3b2809;
+      --on-status-starting-bg: #fbbf24;
+      --status-error: #ff2b2b;
+      --status-error-bg: #3e1212;
+      --on-status-error-bg: #fca5a5;
+      --status-inactive: #71717a;
+      --status-inactive-bg: #2e2e32;
+      --on-status-inactive-bg: #d4d4d8;
+      --accent-orange: #f77600;
+      --accent-sky: #38bdff;
+      --accent-violet: #6155f5;
+      --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg-base);
+      color: var(--paper);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button { font: inherit; cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+    [hidden] { display: none !important; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    svg {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 448px;
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 16px 16px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ---------- Header ---------- */
+    .header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      grid-column: 1;
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--paper);
+      color: var(--bg-base);
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .host-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--status-active);
+      flex-shrink: 0;
+    }
+
+    .host-dot.is-error { background: var(--status-error); }
+
+    .header-divider,
+    .header-net { display: none; }
+
+    .topbar-right { display: none; }
+
+    .mobile-meta {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+      min-width: 0;
+    }
+
+    .meta-clock,
+    .meta-uptime {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      white-space: nowrap;
+    }
+
+    .meta-clock svg { color: var(--accent-sky); width: 15px; height: 15px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+      font-size: 12px;
+      line-height: 15px;
+      white-space: nowrap;
+    }
+
+    .pill svg { color: var(--accent-sky); width: 16px; height: 16px; }
+    .pill-strong { color: var(--paper); font-weight: 500; }
+    .pill-muted { color: var(--muted); font-weight: 400; font-size: 12px; line-height: 16px; }
+
+    .lang-switch {
+      grid-column: 2;
+      grid-row: 1;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px;
+      border-radius: 9999px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 8px;
+      border-radius: 9999px;
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .lang-btn.is-active {
+      background: var(--talim-blue);
+      color: var(--on-talim-blue);
+    }
+
+    /* ---------- Telemetry ---------- */
+    .telemetry {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .telemetry-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .telemetry-heading h1 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .telemetry-os { display: none; }
+
+    .telemetry-ip {
+      display: inline;
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .kpi-strip { display: none; }
+
+    .mobile-stats {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .mobile-kpi-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 8px 0;
+    }
+
+    .mobile-kpi {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      text-align: center;
+      min-width: 0;
+      padding: 0 12px;
+    }
+
+    .mobile-kpi + .mobile-kpi { border-left: 1px solid var(--outline-subtle); }
+
+    .mobile-kpi-label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted);
+    }
+
+    .mobile-kpi-value {
+      font-size: 28px;
+      line-height: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .mobile-kpi-sub {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted);
+    }
+
+    .mobile-telemetry-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+    }
+
+    .storage-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .telemetry-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .telemetry-row-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 600;
+    }
+
+    .telemetry-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--surface-elevated);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .telemetry-icon svg { width: 16px; height: 16px; }
+    .telemetry-icon.sky { color: var(--accent-sky); }
+    .telemetry-icon.green { color: var(--status-active); }
+
+    .storage-summary {
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 9999px;
+      background: var(--surface-inner);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 9999px;
+      background: var(--talim-blue);
+      transition: width 0.35s ease;
+    }
+
+    .card-divider { border-top: 1px solid var(--outline-subtle); }
+
+    .network-rates {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      white-space: nowrap;
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+    }
+
+    .rate-down { color: var(--status-active); }
+    .rate-down span[data-kpi="down"] { color: var(--paper); }
+    .rate-up { color: var(--accent-sky); }
+    .rate-up span[data-kpi="up"] { color: var(--paper); }
+
+    /* ---------- Services ---------- */
+    .services {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .services-toolbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .services-toolbar-left { display: contents; }
+
+    .services-title-row {
+      grid-column: 1;
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .services-title-row h2 {
+      margin: 0;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .count-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 20px;
+      padding: 0 4px;
+      border-radius: 9999px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+    }
+
+    .refresh-btn {
+      grid-column: 2;
+      grid-row: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+      color: var(--paper);
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      transition: background-color 0.15s, opacity 0.15s;
+    }
+
+    .refresh-btn:hover { background: var(--surface-elevated); }
+    .refresh-btn:disabled { opacity: 0.65; cursor: wait; }
+    .refresh-btn svg { width: 16px; height: 16px; color: var(--talim-blue); }
+    .refresh-btn.is-loading svg { animation: spin 0.8s linear infinite; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .filter-bar {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 9999px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+      overflow-x: auto;
+      max-width: 100%;
+      scrollbar-width: none;
+    }
+
+    .filter-bar::-webkit-scrollbar { display: none; }
+
+    .filter-chip {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 12px;
+      border-radius: 9999px;
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .filter-chip.is-active {
+      background: var(--talim-blue);
+      color: var(--on-talim-blue);
+    }
+
+    .filter-chip:hover:not(.is-active) { color: var(--paper); }
+
+    .api-error {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--status-error-bg);
+      border: 1px solid rgba(255, 43, 43, 0.35);
+      color: var(--on-status-error-bg);
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      margin: 0;
+      padding: 24px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 16px;
+      border: 1px dashed var(--outline-subtle);
+      border-radius: 16px;
+    }
+
+    .service-card {
+      position: relative;
+      height: 100%;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--surface-graphite);
+      border: 1px solid var(--outline-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 0.15s;
+    }
+
+    .service-card:hover { border-color: var(--talim-blue); }
+    .service-card.is-disabled { opacity: 0.82; }
+
+    .card-main {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      border-radius: 10px;
+      outline: none;
+      min-width: 0;
+    }
+
+    .card-main:focus-visible {
+      outline: 2px solid var(--talim-blue);
+      outline-offset: 4px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .card-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--surface-elevated);
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--paper);
+      flex-shrink: 0;
+    }
+
+    .card-icon img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .card-icon .icon-fallback {
+      display: none;
+      font-size: 14px;
+      line-height: 1;
+      font-weight: 700;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 9999px;
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-badge.status-active {
+      background: var(--status-active-bg);
+      color: var(--on-status-active-bg);
+    }
+    .status-badge.status-active .status-dot { background: var(--status-active); }
+
+    .status-badge.status-starting {
+      background: var(--status-starting-bg);
+      color: var(--on-status-starting-bg);
+    }
+    .status-badge.status-starting .status-dot {
+      background: var(--status-starting);
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    .status-badge.status-error {
+      background: var(--status-error-bg);
+      color: var(--on-status-error-bg);
+    }
+    .status-badge.status-error .status-dot { background: var(--status-error); }
+
+    .status-badge.status-inactive {
+      background: var(--status-inactive-bg);
+      color: var(--on-status-inactive-bg);
+    }
+    .status-badge.status-inactive .status-dot { background: var(--status-inactive); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .card-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .card-line {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .card-name {
+      margin: 0;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .card-port {
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .card-role {
+      margin: 0;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 4px;
+      border-top: 1px solid var(--outline-subtle);
+    }
+
+    .open-ui {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      color: var(--accent-sky);
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .open-ui:hover { text-decoration: underline; }
+    .open-ui svg { width: 14px; height: 14px; }
+    .open-ui.is-disabled { color: var(--muted); cursor: default; text-decoration: none; }
+
+    .menu-wrap { position: relative; }
+
+    .menu-btn {
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .menu-btn:hover,
+    .menu-btn[aria-expanded="true"] {
+      background: var(--surface-elevated);
+      color: var(--paper);
+    }
+
+    .menu-btn:disabled { opacity: 0.45; cursor: wait; }
+    .menu-btn svg { width: 18px; height: 18px; }
+
+    .menu {
+      position: absolute;
+      right: 0;
+      bottom: 36px;
+      z-index: 40;
+      width: 160px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--outline-subtle);
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .menu button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--paper);
+      text-align: left;
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .menu button:hover:not(:disabled) { background: var(--surface-graphite); }
+    .menu button:disabled { opacity: 0.5; cursor: wait; }
+    .menu button svg { width: 16px; height: 16px; }
+    .menu-icon.green { color: var(--status-active); }
+    .menu-icon.sky { color: var(--accent-sky); }
+    .menu-icon.amber { color: var(--status-starting); }
+
+    /* ---------- Toast ---------- */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      z-index: 50;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100vw - 32px);
+      padding: 8px 16px;
+      border-radius: 9999px;
+      background: var(--paper);
+      color: var(--bg-base);
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+      font-size: 12px;
+      line-height: 15px;
+      font-weight: 500;
+    }
+
+    .toast svg { width: 16px; height: 16px; color: var(--talim-blue); }
+    .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    @media (max-width: 360px) {
+      .network-rates { gap: 6px; font-size: 11px; }
+      .pill-muted { font-size: 11px; }
+    }
+
+    /* ---------- Desktop ---------- */
+    @media (min-width: 960px) {
+      .shell {
+        max-width: 1152px;
+        min-height: 1024px;
+        padding: 24px 24px 96px;
+        gap: 32px;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--outline-subtle);
+      }
+
+      .topbar-left { flex: 1; gap: 8px; }
+      .brand { gap: 8px; }
+      .brand-name {
+        font-size: 22px;
+        line-height: 28px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .host-dot { width: 10px; height: 10px; }
+
+      .header-divider {
+        display: inline;
+        color: var(--outline-subtle);
+        font-size: 14px;
+        margin: 0 4px;
+      }
+
+      .header-net {
+        display: inline;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 15px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .topbar-right .pill { padding: 4px 12px; }
+
+      .mobile-meta { display: none; }
+
+      .lang-switch { flex-shrink: 0; }
+
+      .telemetry { gap: 16px; }
+
+      .telemetry-heading h1 {
+        font-size: 22px;
+        line-height: 28px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .telemetry-ip { display: none; }
+
+      .telemetry-os {
+        display: inline;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 15px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .mobile-stats { display: none; }
+
+      .kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding: 12px 0;
+        border-radius: 16px;
+        background: var(--surface-graphite);
+        border: 1px solid var(--outline-subtle);
+      }
+
+      .kpi {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 0 16px;
+        text-align: center;
+        min-width: 0;
+      }
+
+      .kpi + .kpi { border-left: 1px solid var(--outline-subtle); }
+
+      .kpi-label {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 16px;
+      }
+
+      .kpi-value {
+        font-size: 34px;
+        line-height: 40px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+
+      .kpi-value-active { color: var(--status-active); }
+      .kpi-value-sky { color: var(--accent-sky); }
+
+      .kpi-sub {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 16px;
+      }
+
+      .services { gap: 16px; }
+
+      .services-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .services-toolbar-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .services-title-row { gap: 8px; }
+
+      .services-title-row h2 {
+        font-size: 18px;
+        line-height: 24px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      .refresh-btn { padding: 8px 12px; }
+
+      .filter-bar { margin-left: 0; }
+
+      .services-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .service-card {
+        padding: 16px;
+        min-height: 170px;
+      }
+
+      .card-icon { width: 40px; height: 40px; padding: 8px; }
+
+      .card-line {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-name">homelab</span>
+          <span class="brand-badge">SRV</span>
+          <span class="host-dot" id="host-dot" aria-hidden="true"></span>
+        </div>
+        <span class="header-divider" aria-hidden="true">|</span>
+        <span class="header-net tabular" id="header-net">192.168.2.101 · LAN</span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+          <span id="server-clock" class="pill-strong tabular">--:--:--</span>
+          <span id="clock-location" class="pill-muted">· Fortaleza (BRT)</span>
+        </div>
+        <div class="pill">
+          <span class="pill-muted" data-i18n="uptimeLabel">Ligado:</span>
+          <span class="pill-strong tabular" data-uptime>--</span>
+        </div>
+      </div>
+
+      <div class="mobile-meta">
+        <div class="meta-clock">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+          <span id="mobile-server-clock" class="pill-strong tabular">--:--:--</span>
+          <span id="mobile-clock-location" class="pill-muted">· Fortaleza (BRT)</span>
+        </div>
+        <div class="meta-uptime">
+          <span class="pill-muted" data-i18n="uptimeLabel">Ligado:</span>
+          <span class="pill-strong tabular" data-uptime>--</span>
+        </div>
+      </div>
+
+      <div class="lang-switch" role="group" aria-label="Idioma / Language">
+        <button type="button" class="lang-btn is-active" data-lang="pt" aria-pressed="true">PT-BR</button>
+        <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </header>
+
+    <section class="telemetry" aria-labelledby="page-title">
+      <div class="telemetry-heading">
+        <h1 id="page-title" data-i18n="pageTitle">Painel do Servidor</h1>
+        <span class="telemetry-os" id="os-info">Ubuntu · Docker + systemd</span>
+        <span class="telemetry-ip tabular" id="mobile-lan-ip">192.168.2.101</span>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi">
+          <span class="kpi-label">CPU</span>
+          <span class="kpi-value tabular" data-kpi="cpu">--%</span>
+          <span class="kpi-sub tabular" data-kpi="cpu-sub">--</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label" data-i18n="ramLabel">Memória RAM</span>
+          <span class="kpi-value tabular" data-kpi="mem">--%</span>
+          <span class="kpi-sub tabular" data-kpi="mem-sub">--</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label" data-i18n="storageLabel">Armazenamento</span>
+          <span class="kpi-value tabular" data-kpi="storage">--%</span>
+          <span class="kpi-sub tabular" data-kpi="storage-sub">--</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label" data-i18n="downLabel">Download (LAN)</span>
+          <span class="kpi-value kpi-value-active tabular" data-kpi="down">--</span>
+          <span class="kpi-sub tabular" data-kpi="net-sub">--</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label" data-i18n="upLabel">Upload (LAN)</span>
+          <span class="kpi-value kpi-value-sky tabular" data-kpi="up">--</span>
+          <span class="kpi-sub tabular" data-kpi="net-sub">--</span>
+        </div>
+      </div>
+
+      <div class="mobile-stats">
+        <div class="mobile-kpi-row">
+          <div class="mobile-kpi">
+            <span class="mobile-kpi-label">CPU</span>
+            <span class="mobile-kpi-value tabular" data-kpi="cpu">--%</span>
+            <span class="mobile-kpi-sub tabular" data-kpi="cpu-sub">--</span>
+          </div>
+          <div class="mobile-kpi">
+            <span class="mobile-kpi-label" data-i18n="ramLabel">Memória RAM</span>
+            <span class="mobile-kpi-value tabular" data-kpi="mem">--%</span>
+            <span class="mobile-kpi-sub tabular" data-kpi="mem-sub">--</span>
+          </div>
+        </div>
+
+        <article class="mobile-telemetry-card">
+          <div class="storage-block">
+            <div class="telemetry-row">
+              <div class="telemetry-row-label">
+                <span class="telemetry-icon sky">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path></svg>
+                </span>
+                <span data-i18n="storageLabel">Armazenamento</span>
+              </div>
+              <span class="storage-summary tabular" data-kpi="storage-summary">--</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="storage-bar"></div></div>
+          </div>
+
+          <div class="card-divider"></div>
+
+          <div class="telemetry-row">
+            <div class="telemetry-row-label">
+              <span class="telemetry-icon green">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16"></path><path d="m4 8 4-4 4 4"></path><path d="M16 20V4"></path><path d="m12 16 4 4 4-4"></path></svg>
+              </span>
+              <span data-i18n="networkLabel">Rede (LAN)</span>
+            </div>
+            <div class="network-rates tabular">
+              <span class="rate-down">↓ <span data-kpi="down">--</span></span>
+              <span class="rate-up">↑ <span data-kpi="up">--</span></span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <main class="services">
+      <div class="services-toolbar">
+        <div class="services-toolbar-left">
+          <div class="services-title-row">
+            <h2 data-i18n="servicesTitle">Serviços</h2>
+            <span id="services-count" class="count-badge tabular">12</span>
+          </div>
+          <div class="filter-bar" role="tablist" aria-label="Filtrar serviços">
+            <button type="button" role="tab" class="filter-chip is-active" data-filter="all" aria-selected="true"><span data-i18n="filterAll">Todos</span></button>
+            <button type="button" role="tab" class="filter-chip" data-filter="active" aria-selected="false"><span data-i18n="filterActive">Ativos</span></button>
+            <button type="button" role="tab" class="filter-chip" data-filter="starting" aria-selected="false"><span data-i18n="filterStarting">Iniciando</span></button>
+            <button type="button" role="tab" class="filter-chip" data-filter="inactive" aria-selected="false"><span data-i18n="filterInactive">Inativos</span></button>
+            <button type="button" role="tab" class="filter-chip" data-filter="error" aria-selected="false"><span data-i18n="filterError">Erro</span></button>
+          </div>
+        </div>
+        <button id="refresh-btn" type="button" class="refresh-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>
+          <span data-i18n="refreshBtn">Atualizar</span>
+        </button>
+      </div>
+
+      <div id="api-error" class="api-error" role="alert" hidden></div>
+      <div id="services-grid" class="services-grid"></div>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8.5 12.2 2.3 2.3 4.7-5"></path></svg>
+      <span id="toast-msg"></span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const SERVICE_META = [
+        { id: "jellyfin", name: "Jellyfin", port: 8096, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jellyfin.svg", rolePt: "Mídia", roleEn: "Media" },
+        { id: "seerr", name: "Seerr", port: 5055, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/seerr.svg", rolePt: "Pedidos", roleEn: "Requests" },
+        { id: "prowlarr", name: "Prowlarr", port: 9696, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/prowlarr.svg", rolePt: "Indexadores", roleEn: "Indexers" },
+        { id: "jackett", name: "Jackett", port: 9117, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jackett.svg", rolePt: "Torznab Proxy", roleEn: "Torznab Proxy" },
+        { id: "sonarr", name: "Sonarr", port: 8989, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sonarr.svg", rolePt: "Séries TV", roleEn: "TV Shows" },
+        { id: "radarr", name: "Radarr", port: 7878, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/radarr.svg", rolePt: "Filmes", roleEn: "Movies" },
+        { id: "lidarr", name: "Lidarr", port: 8686, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/lidarr.svg", rolePt: "Música", roleEn: "Music" },
+        { id: "bazarr", name: "Bazarr", port: 6767, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/bazarr.svg", rolePt: "Legendas", roleEn: "Subtitles" },
+        { id: "qbittorrent", name: "qBittorrent", port: 8081, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/qbittorrent.svg", rolePt: "Downloads", roleEn: "Downloads" },
+        { id: "pihole", name: "Pi-hole", port: 8082, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pi-hole.svg", rolePt: "DNS LAN :53", roleEn: "LAN DNS :53" },
+        { id: "navidrome", name: "Navidrome", port: 4533, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/navidrome.svg", rolePt: "Streaming Áudio", roleEn: "Music Stream" },
+        { id: "foundry", name: "Foundry VTT", port: 30000, icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/foundry-vtt.png", rolePt: "RPG", roleEn: "RPG" }
+      ];
+
+      const META_BY_ID = {};
+      SERVICE_META.forEach(function (item) { META_BY_ID[item.id] = item; });
+
+      const i18n = {
+        pt: {
+          title: "Homelab — Painel do Servidor",
+          pageTitle: "Painel do Servidor",
+          ramLabel: "Memória RAM",
+          storageLabel: "Armazenamento",
+          networkLabel: "Rede (LAN)",
+          downLabel: "Download (LAN)",
+          upLabel: "Upload (LAN)",
+          servicesTitle: "Serviços",
+          refreshBtn: "Atualizar",
+          uptimeLabel: "Ligado:",
+          filterAll: "Todos",
+          filterActive: "Ativos",
+          filterStarting: "Iniciando",
+          filterInactive: "Inativos",
+          filterError: "Erro",
+          statusActive: "Ativo",
+          statusStarting: "Iniciando",
+          statusError: "Erro",
+          statusInactive: "Inativo",
+          openUi: "Abrir UI",
+          actStart: "Iniciar",
+          actRestart: "Reiniciar",
+          actStop: "Parar",
+          msgOpening: "Abrindo UI:",
+          msgRefreshed: "Status atualizado",
+          msgRefreshedError: "Falha ao atualizar o status",
+          msgStarted: "Iniciando",
+          msgRestarted: "Reiniciando",
+          msgStopping: "Parando",
+          msgStartDone: "Iniciado",
+          msgRestartDone: "Reiniciado",
+          msgStopDone: "Parado",
+          msgActionError: "Falha ao executar ação em",
+          roleDisabled: "Desativado",
+          roleFault: "Falha",
+          errorApi: "Não foi possível consultar o servidor.",
+          emptyFilter: "Nenhum serviço neste estado.",
+          menuLabel: "menu"
+        },
+        en: {
+          title: "Homelab — Server Dashboard",
+          pageTitle: "Server Dashboard",
+          ramLabel: "RAM Memory",
+          storageLabel: "Storage",
+          networkLabel: "Network (LAN)",
+          downLabel: "Download (LAN)",
+          upLabel: "Upload (LAN)",
+          servicesTitle: "Services",
+          refreshBtn: "Refresh",
+          uptimeLabel: "Uptime:",
+          filterAll: "All",
+          filterActive: "Active",
+          filterStarting: "Starting",
+          filterInactive: "Inactive",
+          filterError: "Error",
+          statusActive: "Active",
+          statusStarting: "Starting",
+          statusError: "Error",
+          statusInactive: "Inactive",
+          openUi: "Open UI",
+          actStart: "Start",
+          actRestart: "Restart",
+          actStop: "Stop",
+          msgOpening: "Opening UI:",
+          msgRefreshed: "Status refreshed",
+          msgRefreshedError: "Failed to refresh status",
+          msgStarted: "Starting",
+          msgRestarted: "Restarting",
+          msgStopping: "Stopping",
+          msgStartDone: "Started",
+          msgRestartDone: "Restarted",
+          msgStopDone: "Stopped",
+          msgActionError: "Failed to run action on",
+          roleDisabled: "Disabled",
+          roleFault: "Fault",
+          errorApi: "Could not query the server.",
+          emptyFilter: "No services in this state.",
+          menuLabel: "menu"
+        }
+      };
+
+      const ICONS = {
+        external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4 10 14"></path><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"></path></svg>',
+        more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="12" cy="19" r="1.8"></circle></svg>',
+        play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>',
+        restart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>',
+        stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"></rect></svg>'
+      };
+
+      let currentLang = "pt";
+      try {
+        const savedLang = window.localStorage.getItem("homelab-dashboard-lang");
+        if (savedLang === "pt" || savedLang === "en") currentLang = savedLang;
+      } catch (error) { /* localStorage indisponivel */ }
+
+      let currentFilter = "all";
+      let openMenuId = null;
+      let pendingAction = null;
+      let dashboardData = null;
+      let apiError = false;
+      let refreshInFlight = false;
+      let toastTimer = null;
+      let serviceStates = SERVICE_META.map(function (meta) {
+        return {
+          id: meta.id,
+          name: meta.name,
+          port: meta.port,
+          icon: meta.icon,
+          rolePt: meta.rolePt,
+          roleEn: meta.roleEn,
+          status: "inactive",
+          enabled: true,
+          idleStop: false
+        };
+      });
+
+      const grid = document.getElementById("services-grid");
+      const countBadge = document.getElementById("services-count");
+      const apiErrorEl = document.getElementById("api-error");
+      const refreshBtn = document.getElementById("refresh-btn");
+      const toastEl = document.getElementById("toast");
+      const toastMsg = document.getElementById("toast-msg");
+      const hostDot = document.getElementById("host-dot");
+
+      function t() { return i18n[currentLang]; }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function statusConfig(status) {
+        const labels = t();
+        if (status === "active") return { label: labels.statusActive, cls: "status-active", pulse: false };
+        if (status === "starting") return { label: labels.statusStarting, cls: "status-starting", pulse: true };
+        if (status === "error") return { label: labels.statusError, cls: "status-error", pulse: false };
+        return { label: labels.statusInactive, cls: "status-inactive", pulse: false };
+      }
+
+      function lanIp() {
+        if (dashboardData && dashboardData.lan_ip) return dashboardData.lan_ip;
+        return window.location.hostname || "127.0.0.1";
+      }
+
+      function roleFor(service) {
+        const labels = t();
+        const base = currentLang === "pt" ? service.rolePt : service.roleEn;
+        if (service.enabled === false) {
+          return (base || service.id) + " · " + labels.roleDisabled;
+        }
+        if (service.status === "error") return (base || service.id) + " · " + labels.roleFault;
+        if (service.idleStop) return (base || service.id) + " · Idle-stop";
+        return base || (currentLang === "pt" ? "Serviço" : "Service");
+      }
+
+      function serviceUrl(service) {
+        return "http://" + lanIp() + ":" + service.port;
+      }
+
+      function renderServices() {
+        const labels = t();
+        const filtered = currentFilter === "all"
+          ? serviceStates
+          : serviceStates.filter(function (svc) { return svc.status === currentFilter; });
+
+        countBadge.textContent = String(filtered.length);
+
+        if (filtered.length === 0) {
+          grid.innerHTML = '<p class="empty-state">' + escapeHtml(labels.emptyFilter) + "</p>";
+          return;
+        }
+
+        grid.innerHTML = filtered.map(function (svc) {
+          const st = statusConfig(svc.status);
+          const disabled = svc.enabled === false;
+          const isPending = pendingAction !== null && pendingAction.id === svc.id;
+          const url = serviceUrl(svc);
+          const nameHtml = escapeHtml(svc.name);
+          const portHtml = escapeHtml(svc.port);
+          const roleHtml = escapeHtml(roleFor(svc));
+          const iconLetter = escapeHtml((svc.name || svc.id || "?").trim().charAt(0).toUpperCase());
+          const fallbackIcon = svc.icon
+            ? '<img class="service-icon" src="' + escapeHtml(svc.icon) + '" alt="" loading="lazy">' +
+              '<span class="icon-fallback" aria-hidden="true">' + iconLetter + "</span>"
+            : '<span class="icon-fallback" aria-hidden="true" style="display:block">' + iconLetter + "</span>";
+
+          const mainInner =
+            '<header class="card-header">' +
+              '<div class="card-icon">' + fallbackIcon + "</div>" +
+              '<span class="status-badge ' + st.cls + '" role="status">' +
+                '<span class="status-dot" aria-hidden="true"></span>' +
+                "<span>" + escapeHtml(st.label) + "</span>" +
+              "</span>" +
+            "</header>" +
+            '<div class="card-info">' +
+              '<div class="card-line">' +
+                '<h3 class="card-name">' + nameHtml + "</h3>" +
+                '<span class="card-port tabular">:' + portHtml + "</span>" +
+              "</div>" +
+              '<p class="card-role">' + roleHtml + "</p>" +
+            "</div>";
+
+          const mainTag = disabled
+            ? '<div class="card-main">' + mainInner + "</div>"
+            : '<a class="card-main" href="' + escapeHtml(url) + '" target="_blank" rel="noopener" data-open-ui="' + escapeHtml(svc.id) + '">' + mainInner + "</a>";
+
+          let footer;
+          if (disabled) {
+            footer =
+              '<footer class="card-footer">' +
+                '<span class="open-ui is-disabled" aria-disabled="true">' + escapeHtml(labels.openUi) + "</span>" +
+              "</footer>";
+          } else {
+            const menuOpen = openMenuId === svc.id;
+            const disabledAttr = isPending ? " disabled" : "";
+            const menu =
+              '<div class="menu-wrap">' +
+                '<button type="button" class="menu-btn" data-menu-toggle="' + escapeHtml(svc.id) + '"' +
+                  ' aria-haspopup="true" aria-expanded="' + (menuOpen ? "true" : "false") + '"' +
+                  ' aria-controls="menu-' + escapeHtml(svc.id) + '"' +
+                  ' aria-label="' + nameHtml + " " + escapeHtml(labels.menuLabel) + '"' + disabledAttr + ">" +
+                  ICONS.more +
+                "</button>" +
+                '<div class="menu" role="menu" id="menu-' + escapeHtml(svc.id) + '"' + (menuOpen ? "" : " hidden") + ">" +
+                  '<button type="button" role="menuitem" data-action="start" data-service="' + escapeHtml(svc.id) + '"' + disabledAttr + '>' +
+                    '<span class="menu-icon green">' + ICONS.play + "</span><span>" + escapeHtml(labels.actStart) + "</span>" +
+                  "</button>" +
+                  '<button type="button" role="menuitem" data-action="restart" data-service="' + escapeHtml(svc.id) + '"' + disabledAttr + '>' +
+                    '<span class="menu-icon sky">' + ICONS.restart + "</span><span>" + escapeHtml(labels.actRestart) + "</span>" +
+                  "</button>" +
+                  '<button type="button" role="menuitem" data-action="stop" data-service="' + escapeHtml(svc.id) + '"' + disabledAttr + '>' +
+                    '<span class="menu-icon amber">' + ICONS.stop + "</span><span>" + escapeHtml(labels.actStop) + "</span>" +
+                  "</button>" +
+                "</div>" +
+              "</div>";
+
+            footer =
+              '<footer class="card-footer">' +
+                '<a class="open-ui" href="' + escapeHtml(url) + '" target="_blank" rel="noopener" data-open-ui="' + escapeHtml(svc.id) + '">' +
+                  "<span>" + escapeHtml(labels.openUi) + "</span>" + ICONS.external +
+                "</a>" + menu +
+              "</footer>";
+          }
+
+          return (
+            '<article class="service-card' + (disabled ? " is-disabled" : "") + '" data-service-card="' + escapeHtml(svc.id) + '">' +
+              mainTag + footer +
+            "</article>"
+          );
+        }).join("");
+
+        grid.querySelectorAll("img.service-icon").forEach(function (img) {
+          const fallback = img.nextElementSibling;
+          function showFallback() {
+            img.style.display = "none";
+            if (fallback) fallback.style.display = "block";
+          }
+          img.addEventListener("error", showFallback);
+          if (img.complete && img.naturalWidth === 0) showFallback();
+        });
+      }
+
+      function setAllKpi(key, value) {
+        document.querySelectorAll('[data-kpi="' + key + '"]').forEach(function (el) {
+          el.textContent = value;
+        });
+      }
+
+      function formatGb(bytes) {
+        return (Number(bytes || 0) / (1024 * 1024 * 1024)).toFixed(1);
+      }
+
+      function formatStorage(bytes) {
+        const value = Number(bytes || 0);
+        if (value >= 1e12) {
+          const tb = value / 1e12;
+          return (Math.abs(tb - Math.round(tb)) < 0.05 ? tb.toFixed(0) : tb.toFixed(1)) + " TB";
+        }
+        return Math.round(value / 1e9) + " GB";
+      }
+
+      function formatRate(bytesPerSecond) {
+        const rate = Math.max(0, Number(bytesPerSecond) || 0);
+        if (rate >= 1e9) return (rate / 1e9).toFixed(1) + " GB/s";
+        if (rate >= 1e6) return (rate / 1e6).toFixed(1) + " MB/s";
+        if (rate >= 1e3) {
+          const kb = rate / 1e3;
+          return (kb >= 100 ? kb.toFixed(0) : kb.toFixed(1)) + " KB/s";
+        }
+        return Math.round(rate) + " B/s";
+      }
+
+      function formatUptime(seconds) {
+        const total = Math.max(0, Math.floor(Number(seconds) || 0));
+        const days = Math.floor(total / 86400);
+        const hours = Math.floor((total % 86400) / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        const pad = function (value) { return value < 10 ? "0" + value : String(value); };
+        if (days > 0) return days + "d " + pad(hours) + "h " + pad(minutes) + "m";
+        if (hours > 0) return hours + "h " + pad(minutes) + "m";
+        return minutes + "m";
+      }
+
+      function applyStatus(data) {
+        dashboardData = data;
+
+        const ip = data.lan_ip || window.location.hostname || "192.168.2.101";
+        document.getElementById("header-net").textContent = ip + " · LAN";
+        document.getElementById("mobile-lan-ip").textContent = ip;
+        document.getElementById("os-info").textContent = (data.os || "Linux") + " · Docker + systemd";
+        const location = data.location_label || "Fortaleza (BRT)";
+        document.getElementById("clock-location").textContent = "· " + location;
+        document.getElementById("mobile-clock-location").textContent = "· " + location;
+
+        const cpu = data.cpu || {};
+        setAllKpi("cpu", Math.round(Number(cpu.percent || 0)) + "%");
+        const cpuParts = [];
+        if (cpu.model) cpuParts.push(cpu.model);
+        if (cpu.temp_c !== null && cpu.temp_c !== undefined) cpuParts.push(cpu.temp_c + "°C");
+        setAllKpi("cpu-sub", cpuParts.length ? cpuParts.join(" · ") : "--");
+
+        const memory = data.memory || {};
+        setAllKpi("mem", Math.round(Number(memory.percent || 0)) + "%");
+        setAllKpi("mem-sub", formatGb(memory.used_bytes) + " / " + formatGb(memory.total_bytes) + " GB");
+
+        const storage = data.storage || {};
+        const storagePercent = Math.max(0, Math.min(100, Number(storage.percent || 0)));
+        const storageSummary = formatStorage(storage.used_bytes) + " / " + formatStorage(storage.total_bytes);
+        setAllKpi("storage", Math.round(storagePercent) + "%");
+        setAllKpi("storage-sub", storageSummary);
+        setAllKpi("storage-summary", storageSummary + " (" + Math.round(storagePercent) + "%)");
+        document.getElementById("storage-bar").style.width = storagePercent + "%";
+
+        const network = data.network || {};
+        setAllKpi("down", formatRate(network.rx_bytes_per_sec));
+        setAllKpi("up", formatRate(network.tx_bytes_per_sec));
+        const iface = network.interface || data.lan_interface || "--";
+        setAllKpi("net-sub", iface);
+
+        document.querySelectorAll("[data-uptime]").forEach(function (el) {
+          el.textContent = formatUptime(data.uptime_seconds);
+        });
+
+        const apiServices = Array.isArray(data.services) ? data.services : [];
+        const nextStates = [];
+        apiServices.forEach(function (svc) {
+          const meta = META_BY_ID[svc.id] || {
+            id: svc.id,
+            name: svc.id,
+            port: svc.port || 0,
+            icon: "",
+            rolePt: "Serviço",
+            roleEn: "Service"
+          };
+          nextStates.push({
+            id: meta.id,
+            name: meta.name,
+            port: svc.port || meta.port,
+            icon: meta.icon,
+            rolePt: meta.rolePt,
+            roleEn: meta.roleEn,
+            status: svc.status || "inactive",
+            enabled: svc.enabled !== false,
+            idleStop: svc.idle_stop === true
+          });
+        });
+        serviceStates = nextStates;
+        renderServices();
+      }
+
+      function setHostDot(ok) {
+        hostDot.classList.toggle("is-error", !ok);
+      }
+
+      function updateErrorBanner() {
+        if (apiError) {
+          apiErrorEl.textContent = t().errorApi;
+          apiErrorEl.hidden = false;
+        } else {
+          apiErrorEl.hidden = true;
+        }
+      }
+
+      async function refreshStatus(options) {
+        const opts = options || {};
+        if (refreshInFlight) return false;
+        refreshInFlight = true;
+        try {
+          const response = await fetch("/api/status", {
+            cache: "no-store",
+            headers: { "Accept": "application/json" }
+          });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const data = await response.json();
+          apiError = false;
+          setHostDot(true);
+          updateErrorBanner();
+          applyStatus(data);
+          if (opts.toastOnSuccess) showToast(t().msgRefreshed);
+          return true;
+        } catch (error) {
+          console.error("Falha ao consultar /api/status:", error);
+          apiError = true;
+          setHostDot(false);
+          updateErrorBanner();
+          if (!dashboardData) {
+            serviceStates = serviceStates.map(function (svc) {
+              return Object.assign({}, svc, { status: "error", enabled: true });
+            });
+          }
+          renderServices();
+          if (opts.toastOnError) showToast(t().msgRefreshedError);
+          return false;
+        } finally {
+          refreshInFlight = false;
+        }
+      }
+
+      function showToast(message) {
+        toastMsg.textContent = message;
+        toastEl.hidden = false;
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () {
+          toastEl.hidden = true;
+        }, 2800);
+      }
+
+      function updateClock() {
+        const now = new Date();
+        const timezone = (dashboardData && dashboardData.timezone) || "America/Fortaleza";
+        let text;
+        try {
+          text = new Intl.DateTimeFormat("pt-BR", {
+            timeZone: timezone,
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23"
+          }).format(now);
+        } catch (error) {
+          text = now.toTimeString().slice(0, 8);
+        }
+        document.getElementById("server-clock").textContent = text;
+        document.getElementById("mobile-server-clock").textContent = text;
+      }
+
+      function setLang(lang) {
+        currentLang = lang === "en" ? "en" : "pt";
+        try {
+          window.localStorage.setItem("homelab-dashboard-lang", currentLang);
+        } catch (error) { /* ignora */ }
+
+        const labels = t();
+        document.documentElement.lang = currentLang === "pt" ? "pt-BR" : "en";
+        document.title = labels.title;
+        document.querySelectorAll("[data-i18n]").forEach(function (el) {
+          const key = el.getAttribute("data-i18n");
+          if (labels[key] !== undefined) el.textContent = labels[key];
+        });
+        document.querySelectorAll(".lang-btn").forEach(function (btn) {
+          const active = btn.getAttribute("data-lang") === currentLang;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        updateErrorBanner();
+        renderServices();
+        updateClock();
+      }
+
+      async function runAction(serviceId, action) {
+        if (pendingAction) return;
+        const svc = serviceStates.find(function (item) { return item.id === serviceId; });
+        if (!svc || svc.enabled === false) return;
+
+        const labels = t();
+        const previousStatus = svc.status;
+        openMenuId = null;
+        pendingAction = { id: serviceId, action: action };
+
+        if (action === "start" || action === "restart") svc.status = "starting";
+        if (action === "stop") svc.status = "inactive";
+        renderServices();
+
+        let pendingMessage;
+        if (action === "start") pendingMessage = labels.msgStarted + " " + svc.name + "...";
+        else if (action === "restart") pendingMessage = labels.msgRestarted + " " + svc.name + "...";
+        else pendingMessage = labels.msgStopping + " " + svc.name + "...";
+        showToast(pendingMessage);
+
+        try {
+          const response = await fetch(
+            "/api/services/" + encodeURIComponent(serviceId) + "/" + action,
+            {
+              method: "POST",
+              headers: { "X-Homelab-Dashboard": "1" },
+              cache: "no-store"
+            }
+          );
+          let payload = null;
+          try { payload = await response.json(); } catch (error) { payload = null; }
+          if (!response.ok) {
+            throw new Error((payload && payload.error) || ("HTTP " + response.status));
+          }
+          pendingAction = null;
+          await refreshStatus({});
+          let doneMessage;
+          if (action === "start") doneMessage = labels.msgStartDone;
+          else if (action === "restart") doneMessage = labels.msgRestartDone;
+          else doneMessage = labels.msgStopDone;
+          showToast(svc.name + ": " + doneMessage);
+        } catch (error) {
+          console.error("Falha na acao " + action + " de " + serviceId + ":", error);
+          pendingAction = null;
+          svc.status = previousStatus;
+          await refreshStatus({});
+          showToast(labels.msgActionError + " " + svc.name);
+        }
+      }
+
+      grid.addEventListener("click", function (event) {
+        const menuToggle = event.target.closest("[data-menu-toggle]");
+        if (menuToggle) {
+          event.preventDefault();
+          event.stopPropagation();
+          const id = menuToggle.getAttribute("data-menu-toggle");
+          openMenuId = openMenuId === id ? null : id;
+          renderServices();
+          return;
+        }
+
+        const actionButton = event.target.closest("[data-action]");
+        if (actionButton) {
+          event.preventDefault();
+          event.stopPropagation();
+          runAction(actionButton.getAttribute("data-service"), actionButton.getAttribute("data-action"));
+          return;
+        }
+
+        const openLink = event.target.closest("[data-open-ui]");
+        if (openLink) {
+          const svc = serviceStates.find(function (item) { return item.id === openLink.getAttribute("data-open-ui"); });
+          if (svc) showToast(t().msgOpening + " " + svc.name + " (:" + svc.port + ")");
+        }
+      });
+
+      document.addEventListener("click", function (event) {
+        if (openMenuId !== null && !event.target.closest(".menu-wrap")) {
+          openMenuId = null;
+          renderServices();
+        }
+      });
+
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && openMenuId !== null) {
+          openMenuId = null;
+          renderServices();
+        }
+      });
+
+      document.querySelectorAll(".filter-chip").forEach(function (button) {
+        button.addEventListener("click", function () {
+          currentFilter = button.getAttribute("data-filter") || "all";
+          document.querySelectorAll(".filter-chip").forEach(function (chip) {
+            const active = chip === button;
+            chip.classList.toggle("is-active", active);
+            chip.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          renderServices();
+        });
+      });
+
+      document.querySelectorAll(".lang-btn").forEach(function (button) {
+        button.addEventListener("click", function () {
+          setLang(button.getAttribute("data-lang"));
+        });
+      });
+
+      refreshBtn.addEventListener("click", async function () {
+        if (refreshInFlight) return;
+        refreshBtn.classList.add("is-loading");
+        refreshBtn.disabled = true;
+        await refreshStatus({ toastOnSuccess: true, toastOnError: true });
+        refreshBtn.classList.remove("is-loading");
+        refreshBtn.disabled = false;
+      });
+
+      setLang(currentLang);
+      updateClock();
+      window.setInterval(updateClock, 1000);
+      refreshStatus({});
+      window.setInterval(function () {
+        if (document.visibilityState === "visible" && !pendingAction) refreshStatus({});
+      }, 5000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" && !pendingAction) refreshStatus({});
+      });
+    })();
+  </script>
+</body>
+</html>

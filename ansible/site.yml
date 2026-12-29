@@ -67,6 +67,19 @@
           Exporte PIHOLE_ADMIN_PASSWORD (minimo 8 caracteres) e verifique as
           variaveis homelab_pihole_* em group_vars/homelab.yml.
 
+    - name: Validar configuracao do dashboard
+      ansible.builtin.assert:
+        that:
+          - homelab_dashboard_port | int >= 1024
+          - homelab_dashboard_port | int <= 65535
+          - (homelab_dashboard_port | int) not in (homelab_service_ports.values() | list | map('int') | list)
+          - (homelab_dashboard_port | int) not in [22, 53, 67, 6881]
+          - homelab_dashboard_lan_interface | length > 0
+          - homelab_dashboard_location_label | length > 0
+        fail_msg: >-
+          Verifique homelab_dashboard_* em group_vars/homelab.yml (porta livre,
+          diferente das portas dos servicos, SSH, DNS e torrent).
+
     - name: Validar servicos sob demanda
       ansible.builtin.assert:
         that:
@@ -541,6 +554,54 @@
         mode: "0644"
       notify: Recarregar systemd
 
+    - name: Criar diretorios do dashboard
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - /usr/local/lib/homelab-dashboard
+        - /etc/homelab-dashboard
+
+    - name: Instalar backend do dashboard
+      ansible.builtin.copy:
+        src: files/homelab-dashboard.py
+        dest: /usr/local/lib/homelab-dashboard/server.py
+        owner: root
+        group: root
+        mode: "0755"
+      register: homelab_dashboard_script
+
+    - name: Instalar frontend do dashboard
+      ansible.builtin.copy:
+        src: files/dashboard/index.html
+        dest: /usr/local/lib/homelab-dashboard/index.html
+        owner: root
+        group: root
+        mode: "0644"
+      register: homelab_dashboard_html
+
+    - name: Gerar configuracao do dashboard
+      ansible.builtin.template:
+        src: templates/homelab-dashboard-config.json.j2
+        dest: /etc/homelab-dashboard/config.json
+        owner: root
+        group: root
+        mode: "0644"
+      register: homelab_dashboard_config
+
+    - name: Instalar unidade do dashboard
+      ansible.builtin.copy:
+        src: files/homelab-dashboard.service
+        dest: /etc/systemd/system/homelab-dashboard.service
+        owner: root
+        group: root
+        mode: "0644"
+      register: homelab_dashboard_unit
+      notify: Recarregar systemd
+
     - name: Verificar unidades do proxy do Foundry
       ansible.builtin.stat:
         path: "/etc/systemd/system/homelab-proxy-foundry.{{ item }}"
@@ -588,6 +649,16 @@
         state: started
       loop: "{{ homelab_proxy_services }}"
 
+    - name: Habilitar dashboard LAN
+      ansible.builtin.systemd_service:
+        name: homelab-dashboard.service
+        enabled: true
+        state: >-
+          {{ 'restarted' if (homelab_dashboard_script.changed or
+             homelab_dashboard_html.changed or
+             homelab_dashboard_config.changed or
+             homelab_dashboard_unit.changed) else 'started' }}
+
     - name: Habilitar coletor de ociosidade
       ansible.builtin.systemd_service:
         name: homelab-idle-gc.timer
@@ -629,6 +700,13 @@
         proto: tcp
         from_ip: "{{ homelab_lan_cidr }}"
       loop: "{{ homelab_lan_services }}"
+
+    - name: Permitir dashboard na LAN
+      community.general.ufw:
+        rule: allow
+        port: "{{ homelab_dashboard_port }}"
+        proto: tcp
+        from_ip: "{{ homelab_lan_cidr }}"
 
     - name: Permitir DNS do Pi-hole na LAN (TCP e UDP)
       community.general.ufw:

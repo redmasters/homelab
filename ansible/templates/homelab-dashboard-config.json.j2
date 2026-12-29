@@ -1,0 +1,21 @@
+{% set effective_idle = (homelab_idle_services | select('in', homelab_service_ports.keys()) | list) if (homelab_foundry_enabled | bool) else (homelab_idle_services | reject('equalto', 'foundry') | select('in', homelab_service_ports.keys()) | list) %}
+{
+  "hostname": {{ homelab_hostname | to_json }},
+  "lan_ip": {{ homelab_lan_ip | to_json }},
+  "lan_interface": {{ homelab_dashboard_lan_interface | to_json }},
+  "port": {{ homelab_dashboard_port | int }},
+  "timezone": {{ homelab_timezone | to_json }},
+  "location_label": {{ homelab_dashboard_location_label | to_json }},
+  "foundry_enabled": {{ homelab_foundry_enabled | bool | to_json }},
+  "idle_stop_enabled": {{ homelab_idle_stop_enabled | bool | to_json }},
+  "idle_services": {{ (effective_idle if (homelab_idle_stop_enabled | bool) else []) | to_json }},
+  "services": [
+{% for name, port in homelab_service_ports.items() %}
+    {
+      "id": {{ name | to_json }},
+      "container": {{ name | to_json }},
+      "port": {{ port | int }}
+    }{% if not loop.last %},{% endif %}
+{% endfor %}
+  ]
+}

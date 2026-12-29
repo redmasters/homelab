@@ -70,6 +70,15 @@ homelab_pihole_dhcp_start: 192.168.2.150
 homelab_pihole_dhcp_end: 192.168.2.240
 homelab_pihole_dhcp_lease_time: 24h
 
+# --- Dashboard local (somente LAN) ---
+# Pagina de status servida pelo host no IP da LAN, sem socket Tailscale e sem
+# exposicao publica. O UFW libera a porta somente para homelab_lan_cidr.
+homelab_dashboard_port: 8090
+# Interface da LAN usada para medir o trafego no painel.
+homelab_dashboard_lan_interface: "{{ homelab_pihole_lan_interface }}"
+# Rotulo exibido ao lado do relogio do servidor.
+homelab_dashboard_location_label: Fortaleza (BRT)
+
 # --- Ativacao sob demanda (systemd socket activation) ---
 # As UIs dos containers ficam publicadas apenas em 127.0.0.1; o Ansible cria
 # sockets systemd em TS_IP:<porta> e LAN_IP:<porta> (exceto servicos em

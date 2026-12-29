@@ -1,6 +1,6 @@
 # Homelab
 
-Servidor pessoal de mídia e serviços auto-hospedados em um notebook com **Ubuntu Server**. O notebook roda **Docker Compose** para os serviços, **Tailscale** nativo para acesso remoto, **systemd** para ativar containers sob demanda e **UFW** como firewall. O provisionamento é feito por **Ansible** a partir de uma máquina controladora.
+Servidor pessoal de mídia e serviços auto-hospedados em um notebook com **Ubuntu Server**. O notebook roda **Docker Compose** para os serviços, **Tailscale** nativo para acesso remoto, **systemd** para ativar containers sob demanda, **UFW** como firewall e um **dashboard próprio somente para a LAN**. O provisionamento é feito por **Ansible** a partir de uma máquina controladora.
 
 Opcionalmente, uma VPS **Oracle** com **Caddy** publica alguns serviços via HTTPS, usando a tailnet como caminho até o notebook. O notebook em si não expõe nenhuma porta diretamente à internet.
 
@@ -20,6 +20,7 @@ Clientes
    Notebook Ubuntu Server ("homelab")
     ├─ Tailscale nativo (/var/lib/tailscale)
     ├─ UFW: entrada negada por padrão
+    ├─ Dashboard local (IP da LAN:8090, sem tailnet/Caddy)
     ├─ systemd: sockets + systemd-socket-proxyd
     │    ├─ IP Tailscale:<porta>
     │    └─ IP da LAN:<porta>
@@ -29,7 +30,8 @@ Clientes
 
 ### Componentes
 
-- **Notebook (`homelab`)**: executa o Ubuntu Server, o Tailscale nativo, o Docker, o firewall e todos os containers. É provisionado inteiramente pelo playbook `ansible/site.yml`.
+- **Notebook (`homelab`)**: executa o Ubuntu Server, o Tailscale nativo, o Docker, o firewall, o dashboard LAN e todos os containers. É provisionado inteiramente pelo playbook `ansible/site.yml`.
+- **Dashboard local**: página de status servida pelo próprio notebook em `http://<homelab_lan_ip>:8090`, restrita à rede local, sem socket na tailnet e sem exposição pela VPS.
 - **Máquina controladora**: computador que roda o Ansible e guarda o clone deste repositório. O `inventory.yml` fica somente nela e não é versionado.
 - **VPS Oracle (opcional)**: hospeda um Caddy com HTTPS público que encaminha requisições para o notebook pela tailnet. Os exemplos de Caddyfile, página de espera e ACL do Tailscale ficam em `docs/`.
 
@@ -38,8 +40,8 @@ Clientes
 - **Containers em `127.0.0.1`**: as UIs dos serviços são publicadas apenas no loopback do notebook. Com exceção das portas de torrent do qBittorrent (`6881/tcp` e `6881/udp`, publicadas no IP Tailscale), nada fica acessível diretamente no Docker.
 - **Sockets systemd**: para cada serviço, o Ansible cria `homelab-proxy-<serviço>.socket` e `homelab-proxy-<serviço>.service`. O socket escuta no **IP Tailscale** e, por padrão, também no **IP da LAN**. O serviço usa `systemd-socket-proxyd` para encaminhar conexões a `127.0.0.1:<porta>`.
 - **Ativação sob demanda**: na primeira conexão de um serviço ocioso, o sistema inicia o container e aguarda a porta local responder. Depois de `homelab_idle_timeout` sem conexões, o proxy encerra; para serviços em `homelab_idle_services`, o container é parado. A próxima conexão o inicia novamente.
-- **UFW**: a política de entrada é negar por padrão. O firewall libera SSH (rede local e `tailscale0`), DNS do Pi-hole na LAN (`53/tcp` e `53/udp`), DHCP do Pi-hole na LAN (`67/udp`, somente se habilitado), as portas TCP dos serviços na LAN (`homelab_lan_cidr`) e todo o tráfego na interface `tailscale0`.
-- **Acesso LAN**: todos os serviços respondem em `http://<homelab_lan_ip>:<porta>` para clientes da mesma rede local, sem passar por Tailscale ou Caddy. Serviços podem ser omitidos dessa exposição com `homelab_lan_exclude_services`.
+- **UFW**: a política de entrada é negar por padrão. O firewall libera SSH (rede local e `tailscale0`), DNS do Pi-hole na LAN (`53/tcp` e `53/udp`), DHCP do Pi-hole na LAN (`67/udp`, somente se habilitado), a porta TCP do dashboard na LAN (`homelab_dashboard_port`), as portas TCP dos serviços na LAN (`homelab_lan_cidr`) e todo o tráfego na interface `tailscale0`.
+- **Acesso LAN**: todos os serviços respondem em `http://<homelab_lan_ip>:<porta>` para clientes da mesma rede local, sem passar por Tailscale ou Caddy. Serviços podem ser omitidos dessa exposição com `homelab_lan_exclude_services`. O dashboard fica em `http://<homelab_lan_ip>:8090` e também é exclusivo da LAN.
 - **Segredos**: não ficam no repositório. São exportados como variáveis de ambiente na controladora durante a execução do playbook e gravados no servidor em `/srv/homelab/.env` com permissão `0600`.
 
 ## Serviços inclusos
@@ -77,6 +79,17 @@ homelab_lan_exclude_services: []
 - Para restringir o acesso a um único aparelho, altere `homelab_lan_cidr` para o IP desse aparelho com `/32` e rode o playbook. Se uma regra antiga do UFW já existir, remova-a com `sudo ufw status numbered` e `sudo ufw delete <número>`.
 - Serviços novos adicionados a `homelab_service_ports` ganham automaticamente o `ListenStream` na LAN e a regra correspondente no UFW.
 - No app do Jellyfin da TV, cadastre o servidor `http://<homelab_lan_ip>:8096` digitando a URL manualmente; a descoberta automática pode não funcionar por causa da rede Docker. O primeiro acesso após ociosidade aguarda o container iniciar; não há página de espera do Caddy nesse caminho.
+
+### Dashboard local (somente LAN)
+
+O playbook instala o `homelab-dashboard`, um painel próprio servido pelo notebook em **`http://192.168.2.101:8090`** (use o valor configurado em `homelab_lan_ip`). Ele escuta apenas no IP da LAN, não tem socket na tailnet e não é publicado pelo Caddy. A interface é responsiva (layout próprio para desktop e celular) e usa tema escuro.
+
+- **Métricas do host**: uso de CPU (com modelo e temperatura do processador quando o servidor expõe sensores), memória RAM, armazenamento de `/srv/homelab` (ou `/` se o diretório não existir), tráfego de entrada e saída na interface `homelab_dashboard_lan_interface` (exibido em B/s, KB/s, MB/s ou GB/s conforme a velocidade), uptime, nome do sistema e relógio no fuso `homelab_timezone`.
+- **Serviços**: lista os 12 serviços da stack com ícone, porta, função, status (`Ativo`, `Iniciando`, `Inativo` ou `Erro`), link para abrir a UI em `http://<homelab_lan_ip>:<porta>` e filtros por estado. O card do Foundry aparece como `Desativado` enquanto `homelab_foundry_enabled=false`.
+- **Ações**: o menu de cada card oferece **Iniciar**, **Reiniciar** e **Parar**. Não existe ação de remover: a stack é declarativa em `compose.yml` e um container removido seria recriado pelo playbook. As ações usam o mesmo lock de `/run/homelab-on-demand.lock` dos scripts de ativação sob demanda e só aceitam containers listados em `homelab_service_ports`. Containers de serviços em `homelab_idle_services` continuam sujeitos ao coletor de ociosidade: se você iniciar um deles sem abrir a UI, o coletor pode pará-lo no próximo ciclo (a cada 5 minutos).
+- **Idioma e ícones**: a interface alterna entre PT-BR e EN no navegador (preferência salva no `localStorage` local). CSS e JavaScript ficam embutidos no HTML, sem runtime externo (como Tailwind via CDN). Os ícones dos serviços são carregados por CDN do projeto [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) via jsDelivr (11 em SVG e o Foundry VTT em PNG), e a fonte Inter vem do Google Fonts. Sem acesso à internet no cliente, os ícones caem para a inicial do serviço e o restante do painel continua funcionando; a política de CSP do servidor permite apenas essas origens externas.
+- **Sem login**: qualquer dispositivo autorizado em `homelab_lan_cidr` que abrir o endereço pode ver as métricas e controlar os containers. O UFW libera `homelab_dashboard_port/tcp` apenas para essa rede. Para restringir a um único aparelho, use o IP dele com `/32` em `homelab_lan_cidr` (veja [Acesso pela LAN](#acesso-pela-lan)) ou remova a regra correspondente no UFW. Nunca faça port forwarding dessa porta nem a exponha na VPS.
+- **Backend**: o serviço `homelab-dashboard.service` executa `/usr/local/lib/homelab-dashboard/server.py`, lê `/etc/homelab-dashboard/config.json` e consulta a API local do Docker por `/var/run/docker.sock`. O frontend fica em `/usr/local/lib/homelab-dashboard/index.html`. A API responde em `GET /api/status` e aceita `POST /api/services/<serviço>/<start|stop|restart>` somente com o cabeçalho `X-Homelab-Dashboard: 1` e origem/host permitidos.
 
 ### Ativação sob demanda
 
@@ -302,9 +315,12 @@ Edite `ansible/group_vars/homelab.yml` conforme a sua rede e preferências. Prin
 | `homelab_hostname` | Hostname do servidor (também usado no MagicDNS) | `homelab` |
 | `homelab_user` | Usuário administrador existente no Ubuntu | `red` |
 | `homelab_timezone` | Fuso horário | `America/Fortaleza` |
-| `homelab_lan_ip` | IP fixo do notebook na LAN; todos os serviços escutam nele | `192.168.2.101` |
-| `homelab_lan_cidr` | Rede autorizada no UFW para os serviços e o DNS | `192.168.2.0/24` |
-| `homelab_lan_exclude_services` | Serviços que não devem escutar na LAN | `[]` |
+| `homelab_lan_ip` | IP fixo do notebook na LAN; todos os serviços e o dashboard escutam nele | `192.168.2.101` |
+| `homelab_lan_cidr` | Rede autorizada no UFW para os serviços, o dashboard e o DNS | `192.168.2.0/24` |
+| `homelab_lan_exclude_services` | Serviços que não devem escutar na LAN (o dashboard não é afetado) | `[]` |
+| `homelab_dashboard_port` | Porta TCP do dashboard local, somente no IP da LAN | `8090` |
+| `homelab_dashboard_lan_interface` | Interface da LAN usada para medir o tráfego no dashboard | `{{ homelab_pihole_lan_interface }}` |
+| `homelab_dashboard_location_label` | Rótulo exibido ao lado do relógio no dashboard | `Fortaleza (BRT)` |
 | `homelab_puid` / `homelab_pgid` | UID/GID dos containers (confira com `id` no servidor) | `1000` / `1000` |
 | `homelab_pihole_lan_interface` | Interface da LAN usada pelo Pi-hole | `enp2s0f1` |
 | `homelab_pihole_lan_cidr` | Rede do DNS/DHCP do Pi-hole | `{{ homelab_lan_cidr }}` |
@@ -326,7 +342,7 @@ Observações:
 
 - O playbook instala as chaves declaradas em `homelab_ssh_public_keys`. Se você conectou com outra chave, garanta que ela esteja nessa lista ou exporte `HOMELAB_SSH_PUBKEY`. O `sshd` só desativa login por senha quando há pelo menos uma chave instalada.
 - Para restringir o SSH nativo somente à tailnet depois de validar o acesso, remova as faixas RFC1918 de `homelab_ssh_allowed_cidrs` e rode o playbook. A UFW sempre libera SSH na LAN para não cortar a conexão do Ansible durante a primeira execução.
-- Se o IP do notebook mudar, atualize `ansible_host` no `inventory.yml` e `homelab_lan_ip`/`homelab_lan_cidr` (e valores relacionados do Pi-hole) em `group_vars/homelab.yml`.
+- Se o IP do notebook mudar, atualize `ansible_host` no `inventory.yml` e `homelab_lan_ip`/`homelab_lan_cidr` (e valores relacionados do Pi-hole) em `group_vars/homelab.yml`. O dashboard só sobe se `homelab_lan_ip` existir em uma interface do notebook; reaplique o playbook depois da mudança.
 
 ### 6. Exportar os segredos
 
@@ -381,8 +397,9 @@ ssh-keygen -R <IP_DA_LAN>
 - Gera `/srv/homelab/compose.yml` e `/srv/homelab/.env` (`0600`) com `TS_IP`, PUID/PGID, timezone, versão e segredos do Foundry e configuração/senha do Pi-hole.
 - Sobe a stack com `docker compose up -d --remove-orphans` (adicionando `--profile foundry` quando `homelab_foundry_enabled=true`, após validar a license key e o zip do Foundry no cache local).
 - Instala `/usr/local/sbin/homelab-wake`, `/usr/local/sbin/homelab-idle-gc`, as unidades `homelab-proxy-<serviço>.socket`/`.service` e o timer `homelab-idle-gc.timer`; habilita os sockets no IP Tailscale e no IP da LAN. Sockets alterados são reiniciados para aplicar novos endereços.
+- Instala o dashboard local em `/usr/local/lib/homelab-dashboard/{server.py,index.html}` e `/etc/homelab-dashboard/config.json`, habilita `homelab-dashboard.service` e reinicia o serviço quando backend, frontend ou configuração mudam.
 - Para containers de serviços em `homelab_idle_services` que estejam ociosos após o deploy, e configura o timer para rodar a cada 5 minutos.
-- Habilita **UFW** negando entrada por padrão, liberando SSH na LAN (RFC1918) e na interface `tailscale0`, DNS do Pi-hole (`53/tcp` e `53/udp`), DHCP (`67/udp`) quando habilitado, e as portas TCP dos serviços expostos na LAN (`homelab_lan_cidr`).
+- Habilita **UFW** negando entrada por padrão, liberando SSH na LAN (RFC1918) e na interface `tailscale0`, DNS do Pi-hole (`53/tcp` e `53/udp`), DHCP (`67/udp`) quando habilitado, a porta TCP do dashboard e as portas TCP dos serviços expostos na LAN (`homelab_lan_cidr`).
 
 ### 9. Acessar o servidor
 
@@ -421,17 +438,18 @@ Para mais portas, adicione outros `-L` (ex.: `-L 8096:${TS_IP}:8096 -L 5055:${TS
 
 ### 10. Primeiros acessos
 
-1. Abra as UIs pela tailnet (`http://homelab:<porta>`) ou pela LAN (`http://<IP_DA_LAN>:<porta>`). No primeiro acesso a um serviço ocioso, aguarde alguns segundos enquanto o container inicia.
-2. Defina as senhas e configurações iniciais de cada serviço. Para o qBittorrent, pegue a senha temporária do `admin` nos logs do container.
-3. Cadastre as bibliotecas no Jellyfin (`/data/media/movies` e `/data/media/tv`) e os root folders nos `*arr`.
-4. Em **Settings → General → Host → Allowed Hosts** de cada app `*arr`, inclua os hostnames internos que ele receberá (por exemplo `lidarr`, `prowlarr`) e os acessos usados (`homelab`, IP Tailscale, IP da LAN).
-5. Configure o qBittorrent com `/data/downloads` (e `/data/downloads/incomplete` se usar pasta de incompletos) e os download clients nos `*arr` apontando para `qbittorrent:8081`.
-6. No Pi-hole, configure listas de bloqueio conforme preferir. Nos clientes, aponte o DNS para `<homelab_lan_ip>` (o DHCP do Pi-hole está desligado por padrão).
-7. Para o Jellyfin na TV, cadastre manualmente `http://<homelab_lan_ip>:8096`.
+1. Abra o dashboard local em `http://<IP_DA_LAN>:8090` para acompanhar as métricas do notebook e o status dos containers.
+2. Abra as UIs pela tailnet (`http://homelab:<porta>`) ou pela LAN (`http://<IP_DA_LAN>:<porta>`). No primeiro acesso a um serviço ocioso, aguarde alguns segundos enquanto o container inicia.
+3. Defina as senhas e configurações iniciais de cada serviço. Para o qBittorrent, pegue a senha temporária do `admin` nos logs do container.
+4. Cadastre as bibliotecas no Jellyfin (`/data/media/movies` e `/data/media/tv`) e os root folders nos `*arr`.
+5. Em **Settings → General → Host → Allowed Hosts** de cada app `*arr`, inclua os hostnames internos que ele receberá (por exemplo `lidarr`, `prowlarr`) e os acessos usados (`homelab`, IP Tailscale, IP da LAN).
+6. Configure o qBittorrent com `/data/downloads` (e `/data/downloads/incomplete` se usar pasta de incompletos) e os download clients nos `*arr` apontando para `qbittorrent:8081`.
+7. No Pi-hole, configure listas de bloqueio conforme preferir. Nos clientes, aponte o DNS para `<homelab_lan_ip>` (o DHCP do Pi-hole está desligado por padrão).
+8. Para o Jellyfin na TV, cadastre manualmente `http://<homelab_lan_ip>:8096`.
 
 ### 11. Reaplicar alterações e atualizar imagens
 
-Alterações em `group_vars/`, templates, `compose.yml` ou `site.yml` devem ser feitas no clone da controladora. Faça `git pull` se usar um repositório remoto, ative o venv, exporte novamente `PIHOLE_ADMIN_PASSWORD` (e segredos do Foundry, se usar) e rode:
+Alterações em `group_vars/`, templates, `compose.yml`, `site.yml` ou nos arquivos do dashboard (`ansible/files/homelab-dashboard.py`, `ansible/files/dashboard/index.html`, `ansible/files/homelab-dashboard.service`, `ansible/templates/homelab-dashboard-config.json.j2`) devem ser feitas no clone da controladora. Faça `git pull` se usar um repositório remoto, ative o venv, exporte novamente `PIHOLE_ADMIN_PASSWORD` (e segredos do Foundry, se usar) e rode:
 
 ```bash
 cd ~/homelab/ansible
@@ -472,6 +490,11 @@ systemctl status homelab-proxy-jellyfin.socket
 journalctl -u homelab-proxy-jellyfin.service -f
 systemctl list-timers homelab-idle-gc.timer
 sudo systemctl start homelab-idle-gc.service   # forçar coleta de ociosos agora
+
+# Diagnóstico do dashboard LAN
+systemctl status homelab-dashboard.service
+journalctl -u homelab-dashboard.service -f
+curl -s http://<homelab_lan_ip>:8090/api/status | python3 -m json.tool
 ```
 
 - `sudo docker compose ps` pode mostrar containers `Exited` para serviços ociosos: é o comportamento esperado. Acessar a URL correspondente religa o container pelo socket.
@@ -495,7 +518,7 @@ sudo docker compose start seerr
 
 ## Exposição pública opcional (Caddy na Oracle)
 
-O arquivo `docs/Caddyfile.example` traz um exemplo de Caddyfile para uma VPS Oracle expor alguns serviços via HTTPS público usando a tailnet. Ele usa os domínios de exemplo `example.com` e `admin@example.com`; substitua-os pelo seu domínio e e-mail. O hostname `homelab` é o MagicDNS do notebook; se o Caddy da VPS não resolver MagicDNS, troque `homelab` pelo IP Tailscale (`TS_IP` em `/srv/homelab/.env` ou `tailscale ip -4` no notebook).
+O arquivo `docs/Caddyfile.example` traz um exemplo de Caddyfile para uma VPS Oracle expor alguns serviços via HTTPS público usando a tailnet (Jellyfin, Seerr, Navidrome e Foundry). Ele usa os domínios de exemplo `example.com` e `admin@example.com`; substitua-os pelo seu domínio e e-mail. O hostname `homelab` é o MagicDNS do notebook; se o Caddy da VPS não resolver MagicDNS, troque `homelab` pelo IP Tailscale (`TS_IP` em `/srv/homelab/.env` ou `tailscale ip -4` no notebook). O dashboard local **não** faz parte desse Caddyfile: ele é servido apenas na LAN.
 
 - O Caddyfile de exemplo usa `acme_dns cloudflare`; a instância do Caddy precisa do módulo DNS da Cloudflare e da variável `CLOUDFLARE_API_TOKEN` no ambiente do serviço.
 - Copie a página de espera para a VPS junto com o Caddyfile:
@@ -507,9 +530,9 @@ O arquivo `docs/Caddyfile.example` traz um exemplo de Caddyfile para uma VPS Ora
   Se o Caddy na VPS rodar em container, monte esse diretório no container no mesmo caminho (`/var/www/wake`).
 - A página de espera é um HTML autocontido (CSS/JS inline, sem CDN). Para serviços cujo container pode estar ocioso (`Jellyfin`, `Seerr`, `Navidrome` e `Foundry`), os sites usam `dial_timeout 3s` e `response_header_timeout 3s` no `reverse_proxy` e o bloco `handle_errors 502 503 504 { import wake_page }`. Quando o backend não responde a tempo, o Caddy serve a página com HTTP 200, `Cache-Control: no-store`, `Retry-After: 2` e `X-Homelab-Waking: 1`; o JS consulta a URL a cada 2 segundos e recarrega quando o app responder (desiste após 150 s, ou 330 s para o Foundry).
 - O `handle_errors 502 503 504` trata apenas erros de conexão/timeout do `reverse_proxy`; respostas 4xx/5xx do próprio serviço passam direto.
-- O Jellyfin por subcaminho (`/jellyfin*`) pode não carregar os assets sem configurar o Base URL do Jellyfin. Se ocorrer, crie um subdomínio próprio (por exemplo `jellyfin.example.com`) apontando para `homelab:8096` e ajuste o link no dashboard.
+- O Jellyfin é publicado no exemplo em subdomínio próprio (`jellyfin.example.com`). Um subcaminho (`/jellyfin*`) pode não carregar os assets sem configurar o Base URL do Jellyfin; se preferir subcaminho, use `handle_path` e ajuste o Base URL no Jellyfin.
 - Para o Foundry em HTTPS, exporte `FOUNDRY_HOSTNAME=foundry.example.com`, `FOUNDRY_PROXY_SSL=true` e `FOUNDRY_PROXY_PORT=443` antes de rodar o playbook (o `.env` e o compose repassam as variáveis ao container) e recrie o container.
-- O bloco `homelab.example.com` inclui um dashboard estático opcional em `/var/www/html`; remova esse bloco ou ajuste-o se não usar um dashboard próprio.
+- O dashboard fica somente na LAN em `http://<homelab_lan_ip>:8090`; não o publique no Caddy.
 - Valide e recarregue após editar (`caddy validate --config /etc/caddy/Caddyfile` e `sudo systemctl reload caddy`, ou o equivalente do seu container).
 - Se o Caddy rodar em container, ele precisa alcançar a tailnet (o mais simples é `network_mode: host`).
 - **Segurança**: não exponha publicamente os painéis do `*arr`, qBittorrent, Prowlarr, Jackett ou Pi-hole; acesse-os somente pela tailnet ou LAN. Exponha apenas o necessário (por exemplo, Jellyfin/Seerr) e avalie se o Foundry público faz sentido.
@@ -556,6 +579,10 @@ Esta seção reúne sugestões para quem for montar ou melhorar o hardware; nada
 - **Túnel SSH com `channel 2: open failed: Connection refused`:** no servidor, `homelab` resolve para `127.0.1.1` via `/etc/hosts`, não para o IP Tailscale. Use `${TS_IP}` no destino do `-L` e confirme que o socket correspondente está ativo.
 - **Pi-hole não resolve nos clientes:** o DHCP do Pi-hole fica desligado por padrão; cada cliente precisa apontar manualmente o DNS para `<homelab_lan_ip>`. Confirme que o cliente está usando esse DNS, veja `sudo docker logs pihole`, `sudo docker exec pihole pihole status` e `sudo ss -lntup | grep -E ':(53|67)\b'`. O DNS deve ouvir em `<homelab_lan_ip>:53` (e loopback), não no IP Tailscale, e o UFW deve liberar 53/tcp e 53/udp para a LAN. Se `homelab_pihole_dhcp_enabled=true`, garanta que o DHCP do roteador não está ativo para evitar conflito.
 - **UI do Pi-hole inacessível em `http://homelab:8082` ou `http://<homelab_lan_ip>:8082`:** confirme `systemctl status homelab-proxy-pihole.socket` e que `PIHOLE_ADMIN_PASSWORD` foi exportada ao rodar o playbook. A senha fica em `/srv/homelab/.env` (arquivo `0600`); alterá-la exige exportar o novo valor e rodar o playbook novamente.
+- **Dashboard LAN não abre em `http://<homelab_lan_ip>:8090`:** confirme `systemctl status homelab-dashboard.service`, `sudo ss -ltnp | grep 8090` (deve mostrar `<homelab_lan_ip>:8090`, não `0.0.0.0` nem o IP Tailscale), `sudo ufw status` e teste `curl -s http://<homelab_lan_ip>:8090/api/status`. Se `homelab_lan_ip` foi alterado, rode o playbook novamente; o serviço só inicia se o IP configurado existir no host.
+- **Dashboard mostra cards em `Erro`:** confirme que o Docker está ativo (`systemctl status docker`) e que os containers existem (`sudo docker compose ps` em `/srv/homelab`). O backend consulta `/var/run/docker.sock`; veja `journalctl -u homelab-dashboard.service -f` para detalhes. Se o Docker foi reiniciado, o dashboard se recupera no próximo ciclo de atualização (a cada 5 s com a página aberta).
+- **Ação Iniciar/Parar/Reiniciar falha no dashboard:** a mensagem de erro vem da API do Docker (por exemplo, container inexistente ou timeout). Confirme o nome do container em `compose.yml`, o log do serviço e, se necessário, execute a ação manualmente com `sudo docker start|stop|restart <container>`. O dashboard não remove containers nem altera `compose.yml`; para Foundry desativado, a ação é recusada de propósito.
+- **Ícones do dashboard aparecem como letras:** o cliente não conseguiu baixar os ícones do CDN (sem internet, bloqueador ou firewall). O painel continua funcional com o fallback de inicial; libere `cdn.jsdelivr.net` (ícones) e `fonts.googleapis.com`/`fonts.gstatic.com` (fonte) no navegador, se quiser os ícones oficiais.
 
 ## Referências
 
@@ -570,3 +597,4 @@ Esta seção reúne sugestões para quem for montar ou melhorar o hardware; nada
 - **Jellyfin:** [Aceleração por hardware Intel](https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/intel), [Instalação em container](https://jellyfin.org/docs/general/installation/container/)
 - **Foundry VTT:** [Imagem felddy/foundryvtt-docker](https://github.com/felddy/foundryvtt-docker), [Guia Docker Compose](https://github.com/felddy/foundryvtt-docker/blob/develop/docs/deployment/docker-compose.md), [Proxy reverso com Caddy](https://github.com/felddy/foundryvtt-docker/blob/develop/docs/deployment/reverse-proxy-caddy/README.md)
 - **Caddy:** [Diretiva reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), [Diretiva handle_errors](https://caddyserver.com/docs/caddyfile/directives/handle_errors), [Diretiva file_server](https://caddyserver.com/docs/caddyfile/directives/file_server)
+- **Dashboard:** [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (ícones dos serviços via CDN jsDelivr)
