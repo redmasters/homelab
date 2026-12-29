@@ -198,7 +198,9 @@ services:
         max-file: "3"
 
   foundry:
-    image: ghcr.io/felddy/foundryvtt:14
+    # Versao fixa: a tag da imagem, FOUNDRY_VERSION e o zip em
+    # config/foundry/container_cache devem usar a mesma versao.
+    image: ghcr.io/felddy/foundryvtt:${FOUNDRY_VERSION:-14.371}
     container_name: foundry
     profiles: ["foundry"]
     restart: unless-stopped
@@ -206,10 +208,12 @@ services:
     hostname: foundry
     environment:
       TZ: ${TZ}
+      # Instalacao sem usuario/senha: usa a licenca e o zip local em
+      # /data/container_cache/foundryvtt-${FOUNDRY_VERSION:-14.371}.zip.
+      FOUNDRY_VERSION: ${FOUNDRY_VERSION:-14.371}
+      CONTAINER_CACHE: /data/container_cache
       FOUNDRY_ADMIN_KEY: ${FOUNDRY_ADMIN_KEY:-troque-esta-chave}
       FOUNDRY_LICENSE_KEY: ${FOUNDRY_LICENSE_KEY:-}
-      FOUNDRY_USERNAME: ${FOUNDRY_USERNAME:-}
-      FOUNDRY_PASSWORD: ${FOUNDRY_PASSWORD:-}
       FOUNDRY_MINIFY_STATIC_FILES: "true"
       FOUNDRY_COMPRESS_WEBSOCKET: "true"
       FOUNDRY_TELEMETRY: "false"

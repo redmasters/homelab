@@ -109,17 +109,18 @@ homelab_service_ports:
   navidrome: 4533
   foundry: 30000
 
-# Foundry fica no profile "foundry" (precisa de licença/credenciais).
+# Foundry fica no profile "foundry" e é instalado a partir do cache local:
+# config/foundry/container_cache/foundryvtt-<versao>.zip. A versão fixa define
+# a tag da imagem, FOUNDRY_VERSION e o nome esperado do zip no cache.
 # Ative com: ansible-playbook site.yml -e homelab_foundry_enabled=true
+homelab_foundry_version: "14.371"
 homelab_foundry_enabled: false
 
 # Segredos do Foundry vindos do ambiente (não commite valores reais).
-# FOUNDRY_USERNAME/FOUNDRY_PASSWORD são necessários para baixar a distribuição;
-# FOUNDRY_LICENSE_KEY é opcional (se omitido, usa a licença da conta).
+# A instalação usa somente a license key; não são necessários usuário/senha
+# da conta foundryvtt.com.
 foundry_admin_key: "{{ lookup('env', 'FOUNDRY_ADMIN_KEY') | default('troque-esta-chave', true) }}"
 foundry_license_key: "{{ lookup('env', 'FOUNDRY_LICENSE_KEY') | default('', true) }}"
-foundry_username: "{{ lookup('env', 'FOUNDRY_USERNAME') | default('', true) }}"
-foundry_password: "{{ lookup('env', 'FOUNDRY_PASSWORD') | default('', true) }}"
 
 # Exposicao do Foundry via Caddy com HTTPS (opcional).
 # Ex.: FOUNDRY_HOSTNAME=foundry.example.com e FOUNDRY_PROXY_SSL=true

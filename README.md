@@ -61,7 +61,7 @@ Todas as UIs respondem pelo hostname MagicDNS `homelab` na tailnet e pelo IP da 
 | qBittorrent | 8081 | `http://homelab:8081` | `http://192.168.2.101:8081` | não (padrão) | WebUI em 8081; torrent em `6881/tcp` e `6881/udp` direto no IP Tailscale; downloads em `/data/downloads` |
 | Pi-hole | 8082 | `http://homelab:8082` | `http://192.168.2.101:8082` | não | DNS na LAN em `192.168.2.101:53`; DHCP desligado por padrão; upstreams `1.1.1.1` e `8.8.8.8` |
 | Navidrome | 4533 | `http://homelab:4533` | `http://192.168.2.101:4533` | não | Servidor de música; lê `/data/media/music` somente leitura |
-| Foundry VTT | 30000 | `http://homelab:30000` | `http://192.168.2.101:30000` | sim (se habilitado) | Profile `foundry`, opcional; requer licença e credenciais |
+| Foundry VTT | 30000 | `http://homelab:30000` | `http://192.168.2.101:30000` | sim (se habilitado) | Profile `foundry`, opcional; requer licença e zip no cache local |
 
 ### Acesso pela LAN
 
@@ -158,20 +158,31 @@ Para habilitar o DHCP no futuro, desligue o DHCP do roteador, defina `homelab_pi
 
 ### Foundry VTT (opcional)
 
-O Foundry exige licença e consome cerca de 1 GB de RAM; por isso fica no profile `foundry` e desativado por padrão. A imagem usada é `ghcr.io/felddy/foundryvtt:14`. Para ativar, exporte as variáveis abaixo na controladora (veja também [Exportar os segredos](#6-exportar-os-segredos)) e rode o playbook com `-e homelab_foundry_enabled=true`:
+O Foundry exige licença, consome cerca de 1 GB de RAM e por isso fica no profile `foundry`, desativado por padrão. A imagem fica fixa em `ghcr.io/felddy/foundryvtt:14.371` (`homelab_foundry_version`) e a distribuição é instalada a partir do cache local, sem guardar usuário/senha da conta foundryvtt.com.
 
-```bash
-cd ~/homelab/ansible
-export FOUNDRY_ADMIN_KEY='sua-chave-admin'
-export FOUNDRY_USERNAME='seu-usuario-ou-email'
-export FOUNDRY_PASSWORD='sua-senha'
-export FOUNDRY_LICENSE_KEY='sua-licenca'          # opcional
-export FOUNDRY_HOSTNAME=foundry.example.com      # opcional, para HTTPS via Caddy
-export FOUNDRY_PROXY_SSL=true                    # opcional, junto com o anterior
-ansible-playbook site.yml --ask-become-pass -e homelab_foundry_enabled=true
-```
+**Primeira instalação**
 
-- Usuário e senha do foundryvtt.com são necessários para baixar a distribuição; a license key é opcional.
+1. Entre em [foundryvtt.com → Purchased Software Licenses](https://foundryvtt.com/me/licenses), escolha o sistema operacional **Node.js** e baixe o zip da versão **14.371**.
+2. Renomeie o arquivo para `foundryvtt-14.371.zip` e copie-o para o servidor. O nome precisa ser exatamente esse, pois o container procura `container_cache/foundryvtt-<FOUNDRY_VERSION>.zip`:
+   ```bash
+   ssh red@192.168.2.101 'mkdir -p /srv/homelab/config/foundry/container_cache'
+   scp foundryvtt-14.371.zip red@192.168.2.101:/srv/homelab/config/foundry/container_cache/foundryvtt-14.371.zip
+   ```
+3. Exporte a chave administrativa da UI e a license key completa na controladora (veja também [Exportar os segredos](#6-exportar-os-segredos)) e rode o playbook:
+   ```bash
+   cd ~/homelab/ansible
+   export FOUNDRY_ADMIN_KEY='sua-chave-admin'
+   export FOUNDRY_LICENSE_KEY='sua-licenca-completa'
+   export FOUNDRY_HOSTNAME=foundry.example.com      # opcional, para HTTPS via Caddy
+   export FOUNDRY_PROXY_SSL=true                    # opcional, junto com o anterior
+   ansible-playbook site.yml --ask-become-pass -e homelab_foundry_enabled=true
+   ```
+
+- `FOUNDRY_ADMIN_KEY` é a senha administrativa do Foundry; `FOUNDRY_LICENSE_KEY` é a licença da conta. Não são necessários `FOUNDRY_USERNAME` nem `FOUNDRY_PASSWORD`.
+- O playbook falha antes de subir o container se a license key estiver incompleta ou se o zip `foundryvtt-14.371.zip` não existir no cache local.
+- No primeiro start, o container instala o Foundry a partir do zip e grava a licença em `config/foundry/Config/license.json`. Depois disso, parar e iniciar o container sob demanda não precisa baixar nada novamente.
+- O diretório `config/foundry/container_cache/` precisa ser mantido no servidor; o zip também é preservado ali para reinstalações e conferência de versão.
+- A versão é fixa de propósito: `homelab_foundry_version` define a tag da imagem, `FOUNDRY_VERSION` dentro do container e o nome esperado do zip. Para atualizar o Foundry, altere `homelab_foundry_version` em `ansible/group_vars/homelab.yml`, baixe o zip correspondente com esse nome para o cache e rode o playbook novamente.
 - O container exige `hostname: foundry` fixo porque a licença é vinculada a ele; o compose mantém `CONTAINER_PRESERVE_CONFIG=true`.
 - O socket `homelab-proxy-foundry.socket` (`TS_IP:30000` e IP da LAN) só é criado quando `homelab_foundry_enabled=true`. Por isso, se editar os segredos manualmente em `/srv/homelab/.env`, rode o playbook com essa variável em vez de apenas `docker compose --profile foundry up -d`; sem o socket, o container fica acessível só em `127.0.0.1:30000`.
 - Ao desativar o profile, o playbook para e remove as unidades do Foundry.
@@ -303,6 +314,7 @@ Edite `ansible/group_vars/homelab.yml` conforme a sua rede e preferências. Prin
 | `homelab_idle_timeout` | Tempo sem conexões antes de encerrar o proxy | `30min` |
 | `homelab_idle_services` | Serviços que param quando ociosos | `jellyfin`, `seerr`, `foundry` |
 | `homelab_service_ports` | Portas TCP das UIs (geram sockets e regras UFW) | veja o arquivo |
+| `homelab_foundry_version` | Versão fixa do Foundry (tag da imagem, `FOUNDRY_VERSION` e zip do cache) | `14.371` |
 | `homelab_foundry_enabled` | Ativa o profile opcional do Foundry | `false` |
 | `homelab_ssh_allowed_cidrs` | Origens permitidas para SSH nativo | LAN RFC1918 + CGNAT Tailscale |
 | `homelab_ssh_public_keys` | Chaves públicas instaladas no servidor | `~/.ssh/id_ed25519.pub`, `~/.ssh/redlinux_key.pub` (se existirem) e `HOMELAB_SSH_PUBKEY` |
@@ -324,14 +336,13 @@ export PIHOLE_ADMIN_PASSWORD='uma-senha-forte'   # obrigatória; mínimo 8 carac
 
 # Opcional, só se for ativar o Foundry:
 export FOUNDRY_ADMIN_KEY='uma-chave-admin-forte'
-export FOUNDRY_USERNAME='seu-usuario-ou-email'
-export FOUNDRY_PASSWORD='sua-senha'
-export FOUNDRY_LICENSE_KEY='...'                 # opcional
+export FOUNDRY_LICENSE_KEY='sua-licenca-completa'
 export FOUNDRY_HOSTNAME=foundry.example.com      # opcional, para HTTPS via Caddy
 export FOUNDRY_PROXY_SSL=true                    # opcional, junto com o anterior
 ```
 
 - `PIHOLE_ADMIN_PASSWORD` é obrigatória em **toda** execução do playbook (para o `.env` continuar consistente); exporte-a novamente antes de reaplicar alterações.
+- Para o Foundry, a distribuição `foundryvtt-14.371.zip` precisa estar em `/srv/homelab/config/foundry/container_cache/` no servidor (veja [Foundry VTT](#foundry-vtt-opcional)). Não há usuário/senha da conta Foundry no `.env`.
 - `TAILSCALE_AUTHKEY` só é necessária para conectar o notebook na primeira vez (ou se ele ainda não estiver conectado). O playbook falha com uma mensagem clara se o Tailscale precisar de login sem auth key.
 - Nunca commite valores reais; o repositório só contém variáveis lidas do ambiente.
 
@@ -363,9 +374,9 @@ ssh-keygen -R <IP_DA_LAN>
 - Configura **zram**, swapfile de 2 GB, sysctl, atualizações automáticas de segurança e `smartd`.
 - Configura o notebook para não suspender com a tampa fechada nem por inatividade.
 - Instala o **Docker** pelo repositório oficial no formato DEB822, com `docker-buildx-plugin`, log rotation e `live-restore`, e adiciona o usuário ao grupo `docker`.
-- Cria `/srv/homelab/{config,cache,data}` com os diretórios de todos os serviços; se existir `config/jellyseerr`, renomeia para `config/seerr` e ajusta o dono para `1000:1000`.
-- Gera `/srv/homelab/compose.yml` e `/srv/homelab/.env` (`0600`) com `TS_IP`, PUID/PGID, timezone, segredos do Foundry e configuração/senha do Pi-hole.
-- Sobe a stack com `docker compose up -d --remove-orphans` (adicionando `--profile foundry` quando `homelab_foundry_enabled=true`).
+- Cria `/srv/homelab/{config,cache,data}` com os diretórios de todos os serviços, incluindo `config/foundry/container_cache`; se existir `config/jellyseerr`, renomeia para `config/seerr` e ajusta o dono para `1000:1000`.
+- Gera `/srv/homelab/compose.yml` e `/srv/homelab/.env` (`0600`) com `TS_IP`, PUID/PGID, timezone, versão e segredos do Foundry e configuração/senha do Pi-hole.
+- Sobe a stack com `docker compose up -d --remove-orphans` (adicionando `--profile foundry` quando `homelab_foundry_enabled=true`, após validar a license key e o zip do Foundry no cache local).
 - Instala `/usr/local/sbin/homelab-wake`, `/usr/local/sbin/homelab-idle-gc`, as unidades `homelab-proxy-<serviço>.socket`/`.service` e o timer `homelab-idle-gc.timer`; habilita os sockets no IP Tailscale e no IP da LAN. Sockets alterados são reiniciados para aplicar novos endereços.
 - Para containers de serviços em `homelab_idle_services` que estejam ociosos após o deploy, e configura o timer para rodar a cada 5 minutos.
 - Habilita **UFW** negando entrada por padrão, liberando SSH na LAN (RFC1918) e na interface `tailscale0`, DNS do Pi-hole (`53/tcp` e `53/udp`), DHCP (`67/udp`) quando habilitado, e as portas TCP dos serviços expostos na LAN (`homelab_lan_cidr`).
@@ -438,7 +449,7 @@ sudo docker compose --profile foundry pull
 sudo docker compose --profile foundry up -d --remove-orphans
 ```
 
-Depois de `pull`/`up`, os containers de serviços sob demanda podem subir para atualizar. Rode `sudo systemctl start homelab-idle-gc.service` ou aguarde o timer para pará-los novamente.
+O `pull` do Foundry respeita a versão fixa `14.371`; para trocar de versão, siga o procedimento da seção [Foundry VTT](#foundry-vtt-opcional) (atualize `homelab_foundry_version` e o zip do cache antes de reaplicar o playbook). Depois de `pull`/`up`, os containers de serviços sob demanda podem subir para atualizar. Rode `sudo systemctl start homelab-idle-gc.service` ou aguarde o timer para pará-los novamente.
 
 ## Operação e manutenção
 
@@ -529,7 +540,7 @@ Esta seção reúne sugestões para quem for montar ou melhorar o hardware; nada
 - **Permissão nos volumes:** confira `id` do usuário no servidor e ajuste `homelab_puid`/`homelab_pgid` em `group_vars/homelab.yml`; rode o playbook novamente. Para o Seerr, o dono de `config/seerr` precisa ser `1000:1000` (o playbook ajusta).
 - **Sonarr/Radarr/Lidarr com erro `download client qBittorrent places downloads in /downloads ...`:** a imagem do qBittorrent usa `/downloads` por padrão, mas o compose só monta `./data:/data`; não crie mapeamento remoto. Em **qBittorrent → Ferramentas → Opções → Downloads**, ajuste o caminho padrão para `/data/downloads` (e o de incompletos para `/data/downloads/incomplete`, se ativado). Selecione os torrents existentes e use **Definir local** para movê-los para `/data/downloads`; depois reinicie o Sonarr/Radarr/Lidarr (ou aguarde o próximo health check) para limpar o aviso.
 - **Seerr não inicia ou perdeu dados:** confira `sudo docker compose logs seerr`; se houver um diretório `config/jellyseerr`, faça backup antes de rodar o playbook, que o renomeia para `config/seerr`, ajusta o dono para `1000:1000` e deixa a primeira subida importar os dados.
-- **Foundry não baixa/licença:** confirme `FOUNDRY_USERNAME`/`FOUNDRY_PASSWORD`, `FOUNDRY_ADMIN_KEY` e que o `hostname: foundry` do compose não foi alterado; veja `sudo docker compose logs foundry`.
+- **Foundry não instala ou não licencia:** confirme que `FOUNDRY_ADMIN_KEY` e `FOUNDRY_LICENSE_KEY` estão definidos, que o arquivo `/srv/homelab/config/foundry/container_cache/foundryvtt-14.371.zip` existe com esse nome exato, que a imagem está em `ghcr.io/felddy/foundryvtt:14.371` e que o `hostname: foundry` do compose não foi alterado; veja `sudo docker compose logs foundry`. Se o zip estiver corrompido ou for da versão errada, baixe novamente a distribuição Node.js 14.371 em foundryvtt.com.
 - **Jellyfin sem transcode por hardware:** verifique `/dev/dri` no host e os drivers; a imagem LinuxServer ajusta as permissões automaticamente. Se usar a imagem oficial `jellyfin/jellyfin`, adicione `group_add` com o GID de `render` (`getent group render`) e monte `/dev/dri`.
 - **Serviço sob demanda não acorda ou demora:** confira `systemctl status homelab-proxy-<serviço>.socket homelab-proxy-<serviço>.service`, `journalctl -u homelab-proxy-<serviço>.service` e `sudo docker compose logs <serviço>`. O helper aguarda até `homelab_wake_timeout_secs` (120 s; Foundry 300 s) a porta local abrir; se o container não existir, o serviço falha com erro claro no journal.
 - **Serviço para sozinho durante uso:** o timeout mede conexões TCP/WebSockets abertas no proxy, não atividade interna do container. Aumente `homelab_idle_timeout`, remova o serviço de `homelab_idle_services` ou, no caso de qBittorrent, mantenha-o fora da lista (padrão). O `ExecStopPost` e o coletor usam `docker stop -t 20`, permitindo shutdown gracioso.

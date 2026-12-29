@@ -29,16 +29,27 @@
         daemon_reload: true
 
   tasks:
+    - name: Verificar distribuicao do Foundry no cache
+      ansible.builtin.stat:
+        path: "{{ homelab_compose_dir }}/config/foundry/container_cache/foundryvtt-{{ homelab_foundry_version }}.zip"
+      register: foundry_distribution
+      when: homelab_foundry_enabled | bool
+
     - name: Validar configuracao do Foundry
       ansible.builtin.assert:
         that:
           - foundry_admin_key | length > 0
           - foundry_admin_key != 'troque-esta-chave'
-          - foundry_username | length > 0
-          - foundry_password | length > 0
+          - foundry_license_key | length >= 24
+          - homelab_foundry_version is match('^[0-9]+\.[0-9]+$')
+          - (foundry_distribution.stat.exists | default(false))
+          - (foundry_distribution.stat.size | default(0)) > 0
         fail_msg: >-
-          Defina FOUNDRY_ADMIN_KEY, FOUNDRY_USERNAME e FOUNDRY_PASSWORD no
-          ambiente para ativar o Foundry VTT (FOUNDRY_LICENSE_KEY e opcional).
+          Defina FOUNDRY_ADMIN_KEY e FOUNDRY_LICENSE_KEY (chave completa) e
+          salve a distribuicao Node.js do Foundry VTT {{ homelab_foundry_version }}
+          em
+          {{ homelab_compose_dir }}/config/foundry/container_cache/foundryvtt-{{ homelab_foundry_version }}.zip
+          antes de ativar o Foundry VTT.
       when: homelab_foundry_enabled | bool
 
     - name: Validar configuracao do Pi-hole
@@ -429,6 +440,7 @@
         - "{{ homelab_compose_dir }}/config/pihole"
         - "{{ homelab_compose_dir }}/config/navidrome"
         - "{{ homelab_compose_dir }}/config/foundry"
+        - "{{ homelab_compose_dir }}/config/foundry/container_cache"
         - "{{ homelab_compose_dir }}/cache/jellyfin"
         - "{{ homelab_compose_dir }}/data"
         - "{{ homelab_compose_dir }}/data/downloads"
